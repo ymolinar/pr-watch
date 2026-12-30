@@ -9,6 +9,7 @@ export const ICONS = {
   closed: 'M6 9v12M21 3l-6 6M21 9l-6-6M18 11.5V15M21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   refresh: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5',
   external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2',
   files: 'M15 2H9a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7zM15 2v5h5M4 7v13a2 2 0 0 0 2 2h10',
   success: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 12l2 2 4-4',
   danger: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 8v4M12 16h.01',
@@ -16,7 +17,7 @@ export const ICONS = {
   neutral: 'M5 12h14',
   back: 'm15 18-6-6 6-6',
   loading: 'M21 12a9 9 0 1 1-6.219-8.56'
-} satisfies Record<Tone | 'pr' | 'draft' | 'merge' | 'closed' | 'refresh' | 'external' | 'files' | 'back' | 'loading', string>
+} satisfies Record<Tone | 'pr' | 'draft' | 'merge' | 'closed' | 'refresh' | 'external' | 'copy' | 'files' | 'back' | 'loading', string>
 
 /** The state of a PR in words. */
 export const KINDS = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' } as const
@@ -65,6 +66,23 @@ export function ago(iso: string): string {
 }
 
 export const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+export const prUrl = (pr: { repo: string; number: number }) => `https://github.com/${pr.repo}/pull/${pr.number}`
+
+/** Needs a click or key press. The sandboxed frame may not use `navigator.clipboard`, so the old command it is. */
+export function copyText(text: string): void {
+  let copied = false
+  const onCopy = (event: ClipboardEvent) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    event.clipboardData?.setData('text/plain', text)
+    copied = !!event.clipboardData
+  }
+  document.addEventListener('copy', onCopy, true)
+  const done = document.execCommand('copy')
+  document.removeEventListener('copy', onCopy, true)
+  if (!done || !copied) throw new Error(tr('the clipboard is not available'))
+}
 
 /** Needs a click or key press; Orca asks before a host the person has not allowed. */
 export async function openExternal(url: string): Promise<void> {

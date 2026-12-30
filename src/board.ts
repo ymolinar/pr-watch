@@ -3,10 +3,10 @@
 // Columns, sizes and tones are those of Orca's Tasks view (1.4.326, MIT); icons are Lucide's (ISC).
 import { DIALOG_CSS } from './dialog'
 import { createDetail, DETAIL_CSS } from './detail-view'
-import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, prUrl, reasonOf } from './dom'
 import { languageNow, plural, setLocale, tr, type Text } from './i18n'
 import type { Distance, Pr } from './protocol'
-import { startWatchView, WATCH_CSS, watchControl } from './watch-view'
+import { copyButton, startWatchView, WATCH_CSS, watchControl } from './watch-view'
 import { DEFAULT_QUERY, isDraftOnly, PEOPLE, peopleOf, STATES, stateOf, valuesOf, withDraftOnly, withPeople, withState, withValues, type Field } from './query'
 
 // Orca's language comes with the first document, after this module loads: no text can be written before.
@@ -15,7 +15,7 @@ setLocale(orca.locale)
 document.documentElement.lang = languageNow()
 
 const CSS = `
-:root { --line: color-mix(in srgb, var(--orca-border) 50%, transparent); --cols: 96px minmax(360px, 2fr) 132px 176px 144px 104px 148px;
+:root { --line: color-mix(in srgb, var(--orca-border) 50%, transparent); --cols: 96px minmax(360px, 2fr) 132px 176px 144px 104px 176px;
   --success: #047857; --warning: #b45309; --danger: #be123c; --open: #059669; --merged: #7c3aed }
 :root.dark { color-scheme: dark; --success: #a7f3d0; --warning: #fde68a; --danger: #fecdd3; --open: #34d399; --merged: #c4b5fd }
 * { box-sizing: border-box }
@@ -27,7 +27,7 @@ button:disabled { cursor: default; opacity: .4 }
 button:focus-visible { outline: 2px solid var(--orca-ring) }
 main:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: -2px }
 main { flex: 0 1 auto; min-height: 0; overflow: auto }
-.row { display: grid; grid-template-columns: var(--cols); min-width: 1160px; min-height: 48px; background: var(--orca-background); border-bottom: 1px solid var(--line) }
+.row { display: grid; grid-template-columns: var(--cols); min-width: 1188px; min-height: 48px; background: var(--orca-background); border-bottom: 1px solid var(--line) }
 .row:not(.head):not(.loading) { cursor: pointer }
 .row:not(.head):not(.loading):hover { background: var(--orca-accent) }
 .row > * { display: flex; align-items: center; min-width: 0; padding: 10px 12px 10px 0 }
@@ -198,7 +198,7 @@ const distanceText = (distance: Distance | null | undefined) => (distance ? tr('
 
 async function openPr(pr: Pr) {
   try {
-    await openExternal(`https://github.com/${pr.repo}/pull/${pr.number}`)
+    await openExternal(prUrl(pr))
   } catch (e) {
     failure = { what: tr('Could not open #{number}', { number: pr.number }), reason: reasonOf(e) }
     render()
@@ -243,6 +243,8 @@ function row(pr: Pr): HTMLElement {
   const open = button(tr('Open #{number} in GitHub', { number: pr.number }), () => void openPr(pr), icon('external'))
   open.className = 'external'
   open.title = tr('Open in GitHub')
+  const copy = copyButton(pr, false)
+  copy.className = 'external'
 
   const node = cells('row',
     el('div', '', id),
@@ -251,7 +253,7 @@ function row(pr: Pr): HTMLElement {
     el('div', '', pill(pr.checks, pr.checks.tone)),
     el('div', '', pill(pr.merge, 'merge')),
     updated,
-    el('div', '', watchControl(pr), open))
+    el('div', '', watchControl(pr), copy, open))
   node.dataset.row = keyOf(pr)
   // For the mouse; the title is the button the keyboard uses.
   node.onclick = (event) => {

@@ -1,5 +1,5 @@
 // The Start/Stop button of a PR and its menu, in the list and in the page of the PR. The worker holds the state.
-import { ago, button, el, icon, reasonOf } from './dom'
+import { ago, button, copyText, el, icon, prUrl, reasonOf } from './dom'
 import { tr, type Text } from './i18n'
 import type { Pr, Watched, WatchState } from './protocol'
 import { openRebase } from './rebase-view'
@@ -72,6 +72,29 @@ async function readState() {
 /** PRs that closed while on the page: there is nothing left to watch. */
 const ended = new Set<string>()
 
+/** Copies the address of the PR, and says so for a moment. With `text`, in words; if not, an icon. */
+export function copyButton(pr: Pr, text: boolean): HTMLButtonElement {
+  const label = tr('Copy the URL of #{number}', { number: pr.number })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const show = (copied: boolean) => {
+    node.setAttribute('aria-label', copied ? tr('URL copied') : label)
+    node.title = copied ? tr('URL copied') : tr('Copy URL')
+    node.replaceChildren(text ? node.title : icon(copied ? 'success' : 'copy'))
+  }
+  const node = button(label, () => {
+    try {
+      copyText(prUrl(pr))
+    } catch (e) {
+      return fail(tr('Could not copy the URL of #{number}', { number: pr.number }), reasonOf(e))
+    }
+    show(true)
+    clearTimeout(timer)
+    timer = setTimeout(() => show(false), 1500)
+  })
+  show(false)
+  return node
+}
+
 export function watchControl(pr: Pr): HTMLElement {
   const key = keyOf(pr)
 
@@ -128,7 +151,7 @@ export function watchControl(pr: Pr): HTMLElement {
     void act('Could not open the worktree of #{number}', () => orca.plugin.request('worktree.open', { repo, number, branch }))
   }, tr('Go to worktree'))
   worktree.hidden = true
-  menu.append(status, el('label', 'check', general, generalText), el('label', '', tr('Interval, in seconds (15 to 3600)'), seconds), rebase, worktree)
+  menu.append(status, el('label', 'check', general, generalText), el('label', '', tr('Interval, in seconds (15 to 3600)'), seconds), rebase, worktree, copyButton(pr, true))
 
   const next = el('span', 'next muted')
   const node = el('span', 'watch', toggle, arrow, next, menu)
