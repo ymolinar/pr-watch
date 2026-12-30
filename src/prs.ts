@@ -1,8 +1,8 @@
 // What GitHub answers -> what a row shows. The rules are those of Orca's Tasks view (1.4.326, MIT).
-import type { Pill, Pr } from './protocol'
+import type { Distance, Pill, Pr } from './protocol'
 import { searchOf } from './query'
 
-const PAGE_SIZE = 25
+export const PAGE_SIZE = 25
 // GitHub search answers at most 1000 results.
 export const MAX_PAGES = 1000 / PAGE_SIZE
 
@@ -33,6 +33,7 @@ export type Nodes<T> = { nodes: (T | null)[] }
 type Count = { state: string; count: number }
 type Contexts = { totalCount: number; checkRunCountsByState: Count[] | null; statusContextCountsByState: Count[] | null }
 type Actor = { login?: string; name?: string; avatarUrl: string }
+export type BaseRef = { compare: { behindBy: number; aheadBy: number } | null } | null
 export type PrNode = {
   number: number
   title: string
@@ -53,6 +54,8 @@ export type PrNode = {
   reviewRequests: Nodes<{ requestedReviewer: Actor | null }> | null
   latestReviews: Nodes<{ author: Actor | null }> | null
   commits: Nodes<{ commit: { statusCheckRollup: { contexts: Contexts } | null } }>
+  /** Only in the queries that compare. */
+  baseRef?: BaseRef
 }
 
 /** The `gh` arguments that ask for a page. */
@@ -65,6 +68,24 @@ export function listArgs(page: number, repos: string[], query: string): string[]
 export function parseList(stdout: string): { prs: Pr[]; pages: number } {
   const { issueCount, nodes } = (JSON.parse(stdout) as { data: { search: { issueCount: number } & Nodes<PrNode> } }).data.search
   return { prs: some(nodes).map(toPr), pages: Math.min(MAX_PAGES, Math.ceil(issueCount / PAGE_SIZE)) }
+}
+
+/** The `gh` arguments that compare PRs with their base. `prs` must be valid: they go in the query. */
+export function distanceArgs(prs: [repo: string, number: number][]): string[] {
+  const parts = prs.map(([repo, number], i) => {
+    const [owner, name] = repo.split('/')
+    return `p${i}: repository(owner: "${owner}", name: "${name}") { pullRequest(number: ${number}) { baseRef { compare(headRef: "refs/pull/${number}/head") { behindBy aheadBy } } } }`
+  })
+  return ['api', 'graphql', '-f', `query={ ${parts.join(' ')} }`]
+}
+
+export function parseDistance(stdout: string, count: number): (Distance | null)[] {
+  const { data } = JSON.parse(stdout) as { data: Record<string, { pullRequest: { baseRef: BaseRef } | null } | null> }
+  return Array.from({ length: count }, (_, i) => distanceOf(data[`p${i}`]?.pullRequest?.baseRef))
+}
+
+function distanceOf(base: BaseRef | undefined): Distance | null {
+  return base?.compare ? { behind: base.compare.behindBy, ahead: base.compare.aheadBy } : null
 }
 
 export function prVariables(repo: string, number: number): string[] {
@@ -134,7 +155,8 @@ export function toPr(n: PrNode): Pr {
     reviewers,
     review: reviewOf(n.reviewDecision, reviewers),
     checks: pill,
-    merge: mergeOf(n, state)
+    merge: mergeOf(n, state),
+    distance: distanceOf(n.baseRef)
   }
 }
 

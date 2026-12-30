@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import './protocol'
 import { createActions } from './actions'
 import { detailArgs, filesArgs, MAX_FILE_PAGES, parseDetail, parseFiles } from './detail'
-import { isRepo, listArgs, MAX_PAGES, optionsArgs, parseList, parseOptions, parseRepos, worktreeOf } from './prs'
+import { distanceArgs, isRepo, listArgs, MAX_PAGES, optionsArgs, PAGE_SIZE, parseDistance, parseList, parseOptions, parseRepos, worktreeOf } from './prs'
 import { createRebaser, quote } from './rebase'
 import { createWatcher } from './watch'
 
@@ -120,6 +120,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!Number.isInteger(page) || page < 0 || page >= MAX_PAGES) throw invalid('page')
     if (typeof query !== 'string' || query.length > 1000) throw invalid('query')
     return logged('prs.list', signal, deps.gh(listArgs(page, validRepos(repos), query), until(signal)).then(parseList))
+  })
+
+  orca.panels.handle('prs.distance', async (input, { signal }) => {
+    if (!Array.isArray(input?.prs) || !input.prs.length || input.prs.length > PAGE_SIZE) throw invalid('prs')
+    const prs = input.prs.map(validPr)
+    return logged('prs.distance', signal, deps.gh(distanceArgs(prs), until(signal)).then((out) => parseDistance(out, prs.length)))
   })
 
   orca.panels.handle('prs.detail', async (input, { signal }) =>

@@ -4,7 +4,7 @@
 import { DIALOG_CSS } from './dialog'
 import { createDetail, DETAIL_CSS } from './detail-view'
 import { ago, avatar, button, el, icon, loadAvatars, openExternal, pill, reasonOf } from './dom'
-import type { Pr } from './protocol'
+import type { Distance, Pr } from './protocol'
 import { startWatchView, WATCH_CSS, watchControl } from './watch-view'
 import { DEFAULT_QUERY, isDraftOnly, PEOPLE, peopleOf, STATES, stateOf, valuesOf, withDraftOnly, withPeople, withState, withValues, type Field } from './query'
 
@@ -60,6 +60,7 @@ main { flex: 0 1 auto; min-height: 0; overflow: auto }
 .repo { flex: none; font-size: 11px }
 .muted { color: var(--orca-muted-foreground) }
 .meta { flex-wrap: wrap; gap: 2px 10px; font-size: 12px }
+.meta > :empty { display: none }
 .label { padding: 3px 6px; border-radius: 99px; font-size: 10px; font-weight: 500; line-height: 1; color: color-mix(in srgb, var(--c) 40%, var(--orca-foreground)); background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent) }
 .reviewers { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 99px; font-size: 10px }
 .avatar { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 99px; background: var(--orca-muted); font-size: 9px; font-weight: 600; object-fit: cover }
@@ -159,8 +160,32 @@ async function load(target: number, wait = 0): Promise<void> {
   if (!failure) {
     if (moved) main.scrollTop = 0
     void loadAvatars()
+    void loadDistances(mine)
   }
 }
+
+/** Tells how far each open PR on screen is from its base: GitHub's search does not say. `mine` is the request that brought the list. */
+async function loadDistances(mine: AbortController): Promise<void> {
+  const prs = list!.prs.filter((pr) => pr.state === 'open')
+  if (!prs.length) return
+  try {
+    const got = await orca.plugin.request('prs.distance', { prs: prs.map(({ repo, number }) => ({ repo, number })) }, { timeoutMs: 40000, signal: mine.signal })
+    if (current !== mine) return
+    const byKey = new Map(prs.map((pr, i) => [keyOf(pr), got[i] ?? null]))
+    // A check of a watched PR may have come first, with a newer answer.
+    for (const pr of list!.prs) pr.distance ??= byKey.get(keyOf(pr)) ?? null
+    // Only the text changes: the keyboard's focus stays where it is.
+    for (const node of main.querySelectorAll<HTMLElement>('[data-distance]')) {
+      node.textContent = distanceText(list!.prs.find((pr) => keyOf(pr) === node.dataset.distance)?.distance)
+    }
+  } catch (e) {
+    if (current !== mine) return
+    failure = { what: 'Could not compare the pull requests with their base', reason: reasonOf(e), retry: () => { failure = null; render(); void loadDistances(mine) } }
+    render()
+  }
+}
+
+const distanceText = (distance: Distance | null | undefined) => (distance ? `${distance.behind} behind, ${distance.ahead} ahead` : '')
 
 async function openPr(pr: Pr) {
   try {
@@ -183,6 +208,12 @@ function row(pr: Pr): HTMLElement {
   const meta = el('div', 'line meta muted', el('span', '', pr.author ?? 'unknown author'))
   if (pr.draft) meta.append(el('span', '', '· Draft'))
   meta.append(el('span', 'line', icon('files'), `${pr.files} ${pr.files === 1 ? 'file' : 'files'} +${pr.additions} -${pr.deletions}`))
+  if (pr.state === 'open') {
+    const distance = el('span', '', distanceText(pr.distance))
+    distance.dataset.distance = keyOf(pr)
+    distance.title = 'Commits behind and ahead of its base branch'
+    meta.append(distance)
+  }
   for (const { name, color } of pr.labels) {
     const label = el('span', 'label', name)
     label.style.setProperty('--c', `#${color}`)
@@ -224,6 +255,7 @@ function row(pr: Pr): HTMLElement {
 function updateRow(pr: Pr) {
   const at = list?.prs.findIndex((other) => keyOf(other) === keyOf(pr)) ?? -1
   if (at < 0) return
+  pr = { ...pr, distance: pr.distance ?? list!.prs[at]!.distance }
   list!.prs[at] = pr
   const old = [...main.querySelectorAll<HTMLElement>('[data-row]')].find((node) => node.dataset.row === keyOf(pr))
   if (!old) return

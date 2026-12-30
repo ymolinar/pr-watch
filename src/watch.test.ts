@@ -6,7 +6,7 @@ const answer = (over: Record<string, unknown> = {}) => JSON.stringify({ data: { 
   number: 7, title: 'Fix it', state: 'OPEN', isDraft: false, updatedAt: '2026-12-29T10:00:00Z', changedFiles: 2, additions: 10, deletions: 3,
   mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: null, repository: { nameWithOwner: 'acme/app' }, author: null,
   labels: null, reviewRequests: null, latestReviews: null, commits: { nodes: [] }, headRefOid: 'aaa',
-  baseRef: { compare: { behindBy: 0 } }, comments: { nodes: [] }, reviews: { nodes: [] }, suites: { nodes: [] }, ...over
+  baseRef: { compare: { behindBy: 0, aheadBy: 2 } }, comments: { nodes: [] }, reviews: { nodes: [] }, suites: { nodes: [] }, ...over
 } } } })
 const failing = { commits: { nodes: [{ commit: { statusCheckRollup: { contexts: {
   totalCount: 1, checkRunCountsByState: [{ state: 'FAILURE', count: 1 }], statusContextCountsByState: []
@@ -60,7 +60,9 @@ test('start checks at once, then every general interval, and is saved', () => wa
   assert.equal(calls.length, 1)
   assert.deepEqual(worker.host.data().storage.watches, [{ ...pr(), seconds: null, seen: null }])
   await calls[0]!.ok()
-  assert.equal((worker.posts.find((p) => p.event === 'watch.checked')!.payload as { title: string }).title, 'Fix it')
+  const checked = worker.posts.find((p) => p.event === 'watch.checked')!.payload as { title: string; distance: unknown }
+  assert.equal(checked.title, 'Fix it')
+  assert.deepEqual(checked.distance, { behind: 0, ahead: 2 })
   await pass(119)
   assert.equal(calls.length, 1)
   await pass(1)

@@ -23,7 +23,7 @@ The pictures below show the plugin's real screens with invented data.
 
 | | |
 |---|---|
-| **List** | The PRs of your Orca projects, with reviewers, checks and merge state, and filters in GitHub's search syntax |
+| **List** | The PRs of your Orca projects, with commits behind and ahead of the base branch, reviewers, checks and merge state, and filters in GitHub's search syntax |
 | **Page of a PR** | Conversation, checks and changed files with their diff |
 | **Actions** | Comment, approve, choose reviewers and labels, merge and close |
 | **Watching** | Checks the PRs you choose every so often, also after restarting Orca, and sums them up in the status bar |
@@ -91,7 +91,8 @@ orca plugin open local.pr-watch --editor ./board/prs.prwatch
 
 ![The list: projects, state and people filters, a search box, and a row for each pull request](docs/screenshots/list.png)
 
-It starts with your own open PRs, 25 per page, the newest first.
+It starts with your own open PRs, 25 per page, the newest first. Each open one tells how many commits it is behind and ahead of its base
+branch in GitHub; that arrives a moment after the list.
 
 - **Projects**: all those of GitHub open in Orca, or only some.
 - **State** (Open, Merged, Closed, All) and **people** (Everyone, Mine, Reviewing).
