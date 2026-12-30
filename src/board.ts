@@ -3,10 +3,16 @@
 // Columns, sizes and tones are those of Orca's Tasks view (1.4.326, MIT); icons are Lucide's (ISC).
 import { DIALOG_CSS } from './dialog'
 import { createDetail, DETAIL_CSS } from './detail-view'
-import { ago, avatar, button, el, icon, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { languageNow, plural, setLocale, tr, type Text } from './i18n'
 import type { Distance, Pr } from './protocol'
 import { startWatchView, WATCH_CSS, watchControl } from './watch-view'
 import { DEFAULT_QUERY, isDraftOnly, PEOPLE, peopleOf, STATES, stateOf, valuesOf, withDraftOnly, withPeople, withState, withValues, type Field } from './query'
+
+// Orca's language comes with the first document, after this module loads: no text can be written before.
+;(await orca.document!.session()).dispose()
+setLocale(orca.locale)
+document.documentElement.lang = languageNow()
 
 const CSS = `
 :root { --line: color-mix(in srgb, var(--orca-border) 50%, transparent); --cols: 96px minmax(360px, 2fr) 132px 176px 144px 104px 148px;
@@ -53,6 +59,7 @@ main { flex: 0 1 auto; min-height: 0; overflow: auto }
 .menu .check { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere }
 .chips { display: flex; flex-wrap: wrap; gap: 4px }
 .chips:empty { display: none }
+.row:not(.head) > :last-child { padding-top: 3px; padding-bottom: 3px }
 .row > .title { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px }
 .line { display: flex; align-items: center; gap: 8px; min-width: 0 }
 .line .open { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; text-align: left }
@@ -101,6 +108,8 @@ async function start() {
   loading = 0
   render()
   try {
+    // First: the worker writes texts too. Without it they come in the language it had.
+    await orca.plugin.request('locale.set', { locale: orca.locale }).catch((e) => console.error('language not told', e))
     const [repos, saved] = await Promise.all([orca.plugin.request('repos.list'), orca.storage.get('view')])
     projects = repos
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
@@ -111,7 +120,7 @@ async function start() {
     }
   } catch (e) {
     loading = null
-    failure = { what: 'Could not load your Orca projects', reason: reasonOf(e), retry: () => void start() }
+    failure = { what: tr('Could not load your Orca projects'), reason: reasonOf(e), retry: () => void start() }
     render()
     return
   }
@@ -153,7 +162,7 @@ async function load(target: number, wait = 0): Promise<void> {
   } catch (e) {
     if (current !== mine) return
     // The list on screen stays: a failure says nothing about the PRs.
-    failure = { what: 'Could not load the pull requests', reason: reasonOf(e), retry: () => void load(target) }
+    failure = { what: tr('Could not load the pull requests'), reason: reasonOf(e), retry: () => void load(target) }
   }
   loading = null
   render()
@@ -180,18 +189,18 @@ async function loadDistances(mine: AbortController): Promise<void> {
     }
   } catch (e) {
     if (current !== mine) return
-    failure = { what: 'Could not compare the pull requests with their base', reason: reasonOf(e), retry: () => { failure = null; render(); void loadDistances(mine) } }
+    failure = { what: tr('Could not compare the pull requests with their base'), reason: reasonOf(e), retry: () => { failure = null; render(); void loadDistances(mine) } }
     render()
   }
 }
 
-const distanceText = (distance: Distance | null | undefined) => (distance ? `${distance.behind} behind, ${distance.ahead} ahead` : '')
+const distanceText = (distance: Distance | null | undefined) => (distance ? tr('{behind} behind, {ahead} ahead', distance) : '')
 
 async function openPr(pr: Pr) {
   try {
     await openExternal(`https://github.com/${pr.repo}/pull/${pr.number}`)
   } catch (e) {
-    failure = { what: `Could not open #${pr.number}`, reason: reasonOf(e) }
+    failure = { what: tr('Could not open #{number}', { number: pr.number }), reason: reasonOf(e) }
     render()
   }
 }
@@ -199,19 +208,19 @@ async function openPr(pr: Pr) {
 function row(pr: Pr): HTMLElement {
   const kind = pr.state === 'open' && pr.draft ? 'draft' : pr.state
   const id = el('span', `id ${kind}`, icon(({ open: 'pr', draft: 'draft', merged: 'merge', closed: 'closed' } as const)[kind]), `#${pr.number}`)
-  id.title = `${kind[0]!.toUpperCase()}${kind.slice(1)} pull request`
+  id.title = tr('{state} pull request', { state: tr(KINDS[kind]) })
 
   const title = button(`${pr.title}, #${pr.number}`, () => showDetail(pr), pr.title)
   title.className = 'open'
   title.dataset.pr = keyOf(pr)
   title.title = pr.title
-  const meta = el('div', 'line meta muted', el('span', '', pr.author ?? 'unknown author'))
-  if (pr.draft) meta.append(el('span', '', '· Draft'))
-  meta.append(el('span', 'line', icon('files'), `${pr.files} ${pr.files === 1 ? 'file' : 'files'} +${pr.additions} -${pr.deletions}`))
+  const meta = el('div', 'line meta muted', el('span', '', pr.author ?? tr('unknown author')))
+  if (pr.draft) meta.append(el('span', '', `· ${tr('Draft')}`))
+  meta.append(el('span', 'line', icon('files'), `${plural(pr.files, '1 file', '{n} files')} +${pr.additions} -${pr.deletions}`))
   if (pr.state === 'open') {
     const distance = el('span', '', distanceText(pr.distance))
     distance.dataset.distance = keyOf(pr)
-    distance.title = 'Commits behind and ahead of its base branch'
+    distance.title = tr('Commits behind and ahead of its base branch')
     meta.append(distance)
   }
   for (const { name, color } of pr.labels) {
@@ -231,9 +240,9 @@ function row(pr: Pr): HTMLElement {
   updated.dataset.iso = pr.updatedAt
   updated.title = new Date(pr.updatedAt).toLocaleString(orca.locale)
 
-  const open = button(`Open #${pr.number} in GitHub`, () => void openPr(pr), icon('external'))
+  const open = button(tr('Open #{number} in GitHub', { number: pr.number }), () => void openPr(pr), icon('external'))
   open.className = 'external'
-  open.title = 'Open in GitHub'
+  open.title = tr('Open in GitHub')
 
   const node = cells('row',
     el('div', '', id),
@@ -298,36 +307,36 @@ function pagination(pages: number): HTMLElement {
     node.disabled = loading !== null || target < 0 || target >= pages
     return node
   }
-  const nav = el('nav', '', go('Previous page', page - 1, '‹ Previous'))
-  nav.setAttribute('aria-label', 'Pagination')
+  const nav = el('nav', '', go(tr('Previous page'), page - 1, tr('‹ Previous')))
+  nav.setAttribute('aria-label', tr('Pagination'))
   for (const i of pageNumbers(pages)) {
     if (i === null) {
       nav.append('…')
       continue
     }
-    const node = go(`Page ${i + 1}`, i, loading === i ? icon('loading') : String(i + 1))
+    const node = go(tr('Page {n}', { n: i + 1 }), i, loading === i ? icon('loading') : String(i + 1))
     if (i === page) node.setAttribute('aria-current', 'page')
     nav.append(node)
   }
-  nav.append(go('Next page', page + 1, 'Next ›'))
+  nav.append(go(tr('Next page'), page + 1, tr('Next ›')))
   return nav
 }
 
-const HEAD = ['ID', 'Title / Context', 'Reviewers', 'Checks', 'Merge', 'Updated', '']
+const HEAD = ['ID', tr('Title / Context'), tr('Reviewers'), tr('Checks'), tr('Merge'), tr('Updated'), '']
 const main = el('main')
 main.setAttribute('role', 'table')
-main.setAttribute('aria-label', 'Pull requests')
+main.setAttribute('aria-label', tr('Pull requests'))
 main.tabIndex = 0
 const banner = el('div')
 const pager = el('div')
 
-/** Buttons of which one is on. */
-function segments<T extends string>(label: string, options: readonly T[], pick: (option: T) => void) {
+/** Buttons of which one is on, with the name of each. */
+function segments<T extends string>(label: string, options: readonly T[], names: Record<T, Text>, pick: (option: T) => void) {
   const node = el('div', 'segments')
   node.setAttribute('role', 'group')
   node.setAttribute('aria-label', label)
   const buttons = options.map((option) => {
-    const name = option[0]!.toUpperCase() + option.slice(1)
+    const name = tr(names[option])
     return button(name, () => pick(option), name)
   })
   node.append(...buttons)
@@ -353,16 +362,16 @@ function checkbox(text: string, checked: boolean, onChange: (on: boolean) => voi
   return { node: el('label', 'check', input, text), input }
 }
 
-const states = segments('State', STATES, (state) => apply({ query: withState(view.query, state) }))
-const people = segments('People', PEOPLE, (who) => apply({ query: withPeople(view.query, who) }))
-const repoMenu = menu('Projects')
-const filterMenu = menu('Filters')
+const states = segments(tr('State'), STATES, { open: 'Open', merged: 'Merged', closed: 'Closed', all: 'All' }, (state) => apply({ query: withState(view.query, state) }))
+const people = segments(tr('People'), PEOPLE, { everyone: 'Everyone', mine: 'Mine', reviewing: 'Reviewing' }, (who) => apply({ query: withPeople(view.query, who) }))
+const repoMenu = menu(tr('Projects'))
+const filterMenu = menu(tr('Filters'))
 
 const search = el('input') as HTMLInputElement
 search.type = 'search'
 search.maxLength = 1000
-search.placeholder = 'Search GitHub PRs...'
-search.setAttribute('aria-label', 'Search, in GitHub syntax')
+search.placeholder = tr('Search GitHub PRs...')
+search.setAttribute('aria-label', tr('Search, in GitHub syntax'))
 const applySearch = () => {
   const query = search.value.trim()
   if (query !== view.query) apply({ query })
@@ -371,29 +380,29 @@ search.onchange = applySearch
 // Enter, and the clear button, which fires no `change`.
 search.addEventListener('search', applySearch)
 
-const refresh = button('Refresh', () => void (projects ? load(page) : start()))
-refresh.title = 'Refresh'
+const refresh = button(tr('Refresh'), () => void (projects ? load(page) : start()))
+refresh.title = tr('Refresh')
 
 const users = el('datalist')
 users.id = 'users'
 const labels = el('datalist')
 labels.id = 'labels'
 const hint = el('div', 'muted')
-const FIELDS: [Field, string][] = [['author', 'Author'], ['assignee', 'Assignee'], ['review-requested', 'Review from'], ['reviewed-by', 'Reviewed by'], ['label', 'Label']]
+const FIELDS: [Field, Text][] = [['author', 'Author'], ['assignee', 'Assignee'], ['review-requested', 'Review from'], ['reviewed-by', 'Reviewed by'], ['label', 'Label']]
 const inputs = FIELDS.map(([field, name]) => {
   const input = el('input') as HTMLInputElement
   input.setAttribute('list', field === 'label' ? 'labels' : 'users')
-  input.placeholder = field === 'label' ? 'Add a label' : 'Login or @me'
+  input.placeholder = field === 'label' ? tr('Add a label') : tr('Login or @me')
   input.onchange = () => {
     const value = input.value.trim()
     // Labels add up; GitHub writes logins without the @, except @me.
     const values = field === 'label' ? [...new Set([...valuesOf(view.query, field), value])] : [/^@me$/i.test(value) ? '@me' : value.replace(/^@/, '')]
     apply({ query: withValues(view.query, field, values) })
   }
-  return { field, input, node: el('label', '', name, input) }
+  return { field, input, node: el('label', '', tr(name), input) }
 })
 const chips = el('div', 'chips')
-const draft = checkbox('Draft only', false, (on) => apply({ query: withDraftOnly(on ? withState(view.query, 'open') : view.query, on) }))
+const draft = checkbox(tr('Draft only'), false, (on) => apply({ query: withDraftOnly(on ? withState(view.query, 'open') : view.query, on) }))
 filterMenu.body.append(...inputs.map((i) => i.node), chips, draft.node, hint, users, labels)
 
 /** The repositories the suggestions on hand are for. */
@@ -403,7 +412,7 @@ filterMenu.body.addEventListener('toggle', async (event) => {
   const key = repos.join(' ')
   if ((event as ToggleEvent).newState !== 'open' || !repos.length || key === suggested) return
   suggested = key
-  hint.textContent = 'Loading suggestions…'
+  hint.textContent = tr('Loading suggestions…')
   try {
     const got = await orca.plugin.request('filters.options', { repos }, { timeoutMs: 40000 })
     if (suggested !== key) return
@@ -414,13 +423,13 @@ filterMenu.body.addEventListener('toggle', async (event) => {
   } catch {
     if (suggested !== key) return
     suggested = ''
-    hint.textContent = 'No suggestions: GitHub did not answer. You can still type a value.'
+    hint.textContent = tr('No suggestions: GitHub did not answer. You can still type a value.')
   }
 })
 
 const tools = el('div', 'tools', repoMenu.opener, repoMenu.body, states.node, people.node, filterMenu.opener, filterMenu.body, search, refresh)
 tools.setAttribute('role', 'toolbar')
-tools.setAttribute('aria-label', 'Filters')
+tools.setAttribute('aria-label', tr('Filters'))
 
 const listView = [tools, banner, main, pager]
 const detail = createDetail((pr) => {
@@ -447,15 +456,15 @@ function syncTools() {
   for (const { field, input } of inputs) input.value = field === 'label' ? '' : (valuesOf(query, field)[0] ?? '')
   const on = valuesOf(query, 'label')
   chips.replaceChildren(...on.map((name) =>
-    button(`Remove label ${name}`, () => apply({ query: withValues(view.query, 'label', on.filter((other) => other !== name)) }), `${name} ✕`)))
+    button(tr('Remove label {name}', { name }), () => apply({ query: withValues(view.query, 'label', on.filter((other) => other !== name)) }), `${name} ✕`)))
   draft.input.checked = isDraftOnly(query)
   const count = FIELDS.reduce((sum, [field]) => sum + valuesOf(query, field).length, 0) + Number(draft.input.checked)
-  filterMenu.opener.textContent = count ? `Filters (${count}) ▾` : 'Filters ▾'
+  filterMenu.opener.textContent = `${count ? tr('Filters ({n})', { n: count }) : tr('Filters')} ▾`
   syncRepos()
 }
 
 const repoChecks = new Map<string, HTMLInputElement>()
-const all = checkbox('All projects', true, (on) => apply({ repos: on ? null : [] }))
+const all = checkbox(tr('All projects'), true, (on) => apply({ repos: on ? null : [] }))
 
 function syncRepos() {
   const repos = projects ?? []
@@ -474,7 +483,7 @@ function syncRepos() {
   for (const [repo, input] of repoChecks) input.checked = on.includes(repo)
   all.input.checked = on.length === repos.length
   all.input.indeterminate = on.length > 0 && on.length < repos.length
-  repoMenu.opener.textContent = `${!view.repos ? 'All projects' : on.length === 1 ? on[0] : `${on.length} projects`} ▾`
+  repoMenu.opener.textContent = `${!view.repos ? tr('All projects') : on.length === 1 ? on[0] : tr('{n} projects', { n: on.length })} ▾`
 }
 
 function render() {
@@ -483,16 +492,16 @@ function render() {
   if (list) main.append(...list.prs.map(row))
   else if (loading !== null) main.append(...Array.from({ length: 12 }, skeleton))
   const empty = !projects || loading !== null || failure ? null
-    : !projects.length ? ['No GitHub projects in Orca', 'Add a project with a GitHub remote to Orca, then refresh.']
-    : !chosen().length ? ['No projects chosen', 'Choose at least one in the projects menu.']
-    : list && !list.prs.length ? ['No matching pull requests', 'Change the filters or choose other projects.'] : null
+    : !projects.length ? [tr('No GitHub projects in Orca'), tr('Add a project with a GitHub remote to Orca, then refresh.')]
+    : !chosen().length ? [tr('No projects chosen'), tr('Choose at least one in the projects menu.')]
+    : list && !list.prs.length ? [tr('No matching pull requests'), tr('Change the filters or choose other projects.')] : null
   if (empty) main.append(el('div', 'empty', el('p', '', empty[0]!), el('p', 'muted', empty[1]!)))
   refresh.replaceChildren(icon(loading !== null ? 'loading' : 'refresh'))
 
   banner.replaceChildren()
   if (failure) {
     const { what, reason, retry } = failure
-    const error = el('div', 'error', el('span', '', `${what}: ${reason}`), ...(retry ? [button('Retry', retry, 'Retry')] : []))
+    const error = el('div', 'error', el('span', '', `${what}: ${reason}`), ...(retry ? [button(tr('Retry'), retry, tr('Retry'))] : []))
     error.setAttribute('role', 'alert')
     banner.append(error)
   }

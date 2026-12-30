@@ -77,7 +77,7 @@ test('a PR is not checked again while its check is open', () => watching(async (
 
 test('what was watched goes on after a restart; saved nonsense is left out', () => watching(async ({ worker, calls }) => {
   assert.deepEqual(calls.map((c) => c.number), [7])
-  assert.deepEqual((await worker.request('watch.list')).watches, [{ ...pr(), seconds: 30, checkedAt: null, error: null }])
+  assert.deepEqual((await worker.request('watch.list')).watches, [{ ...pr(), seconds: 30, checkedAt: null, next: null, error: null }])
 }, { storage: { watches: [{ ...pr(), seconds: 30 }, { repo: 'a/b") {', number: 1 }, null, 5] } }))
 
 test('stop cancels the check, drops a late answer and is saved', () => watching(async ({ worker, calls, pass }) => {
@@ -340,4 +340,31 @@ test('the click opens the board with the id Orca installed the plugin under, or 
   assert.equal(main.pluginKey('/Users/me/code/pr-watch/board/prs.prwatch'), 'local.pr-watch')
   // It goes in a shell line: nothing but an id is taken from the path.
   assert.equal(main.pluginKey(`/tmp/$(id).pr-watch/${hash}/board/prs.prwatch`), 'local.pr-watch')
+})
+
+test('tells when the next check is due, and nothing while one is under way', () => watching(async ({ worker, calls, pass }) => {
+  const next = async () => (await worker.request('watch.list')).watches[0]!.next
+  await worker.request('watch.start', pr())
+  assert.equal(await next(), null)
+  await calls[0]!.ok()
+  assert.equal(await next(), '2026-12-29T10:02:00.000Z')
+  await pass(120)
+  assert.equal(await next(), null)
+  await calls[1]!.bad()
+  // A failure doubles the wait.
+  assert.equal(await next(), '2026-12-29T10:06:00.000Z')
+}))
+
+test('writes in the language the board tells, also after a restart', async () => {
+  await watching(async ({ worker, item }) => {
+    assert.equal(item().tooltip, 'PR Watch: no PR is being watched')
+    await worker.request('locale.set', { locale: 'es-MX' })
+    assert.equal(item().tooltip, 'PR Watch: no se vigila ningún PR')
+  })
+  await watching(async ({ calls, pass, notices }) => {
+    await calls[0]!.ok()
+    await pass(120)
+    await calls[1]!.ok(answer({ headRefOid: 'bbb' }))
+    assert.equal(notices()[0]!.body, 'Commits nuevos')
+  }, { storage: { ...saved(7).storage, locale: 'es-MX' } })
 })

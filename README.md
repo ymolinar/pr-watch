@@ -133,6 +133,7 @@ Approving and merging are for the commit on the page: if someone pushed meanwhil
 
 **Start** watches an open PR and **Stop** ends it. The arrow beside it opens a menu where you can give that PR an interval of its own.
 
+- Below the button, a countdown to the next check, or "Checking…" while it is under way.
 - Each check brings the row of the PR up to date.
 - What you watch is saved: it goes on after restarting Orca. A PR that is merged or closed stops being watched.
 - The status bar shows how many PRs are watched, how many have failing checks, and how many could not be read. Hover over it to see each one.
@@ -185,6 +186,9 @@ In the plugin's settings in Orca:
 
 It applies to every watched PR without an interval of its own.
 
+**Language**: the plugin follows Orca's, in Spanish or English (any other language shows English). After changing it in Orca, open the board
+again: notifications and the status bar follow the board. What `gh` and GitHub answer, and the plugin's own settings in Orca, stay in English.
+
 ## Safety and privacy
 
 - The plugin never reads or stores GitHub tokens: everything goes through your `gh` session.
@@ -229,6 +233,5 @@ orca plugin dev watch .    # loads this folder into Orca, prints logs, reloads; 
 - **Branches**: every change goes to `dev` through a PR. `main` only takes releases, from `dev`.
   For now, contributions from outside are not open.
 - **Web page**: `docs/index.html`, for GitHub Pages. It shares its screenshots with this README.
-- **Architecture and rules**: [CLAUDE.md](CLAUDE.md).
 
 The layout follows Orca's Tasks view (MIT), and the icons are [Lucide](https://lucide.dev)'s (ISC).

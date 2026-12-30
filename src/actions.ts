@@ -1,4 +1,5 @@
 // What the page of a PR can do in GitHub besides a rebase. Each write is checked just before, sent once and never retried.
+import { tr } from './i18n'
 import type { Action, ActionCheck } from './protocol'
 import { isCommit, prVariables, some, type Nodes } from './prs'
 
@@ -55,27 +56,27 @@ const may = (t: Target, ...permissions: string[]) => permissions.includes(t.view
 /** Why GitHub's side does not allow each action; null when it does. */
 function blocksOf(t: Target): ActionCheck['blocked'] {
   const pr = t.pullRequest
-  const closed = pr.state === 'OPEN' ? null : 'The pull request is not open.'
+  const closed = pr.state === 'OPEN' ? null : tr('The pull request is not open.')
   return {
-    approve: closed ?? (pr.viewerDidAuthor ? 'GitHub does not let you approve your own pull request.' : null),
+    approve: closed ?? (pr.viewerDidAuthor ? tr('GitHub does not let you approve your own pull request.') : null),
     merge: closed ?? mergeBlockOf(t),
-    close: closed ?? (pr.viewerCanClose ? null : 'GitHub does not let you close this pull request.'),
-    reviewers: closed ?? (may(t, 'TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN') ? null : 'You have no permission to ask for reviews here.'),
-    labels: pr.viewerCanLabel ? null : 'GitHub does not let you change the labels of this pull request.'
+    close: closed ?? (pr.viewerCanClose ? null : tr('GitHub does not let you close this pull request.')),
+    reviewers: closed ?? (may(t, 'TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN') ? null : tr('You have no permission to ask for reviews here.')),
+    labels: pr.viewerCanLabel ? null : tr('GitHub does not let you change the labels of this pull request.')
   }
 }
 
 /** Only what GitHub calls ready: it lets an administrator merge over the rules of the branch, and this does not. */
 function mergeBlockOf(t: Target): string | null {
   const { isDraft, mergeable, mergeStateStatus: status, isMergeQueueEnabled, baseRefName: base } = t.pullRequest
-  if (!may(t, 'WRITE', 'MAINTAIN', 'ADMIN')) return 'You have no permission to merge here.'
-  if (isDraft) return 'It is a draft.'
-  if (isMergeQueueEnabled) return `${base} uses a merge queue: merge it in GitHub.`
-  if (mergeable === 'CONFLICTING' || status === 'DIRTY') return `It has conflicts with ${base}: resolve them by hand.`
-  if (status === 'BEHIND') return `The branch is behind ${base}: rebase it first.`
-  if (status === 'BLOCKED') return `The rules of ${base} do not allow it yet: a review, a check or something else is missing.`
-  if (mergeable !== 'MERGEABLE' || !['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(status)) return 'GitHub is still working out whether it can be merged: try again in a moment.'
-  return methodsOf(t).length ? null : 'The repository allows no way of merging.'
+  if (!may(t, 'WRITE', 'MAINTAIN', 'ADMIN')) return tr('You have no permission to merge here.')
+  if (isDraft) return tr('It is a draft.')
+  if (isMergeQueueEnabled) return tr('{base} uses a merge queue: merge it in GitHub.', { base })
+  if (mergeable === 'CONFLICTING' || status === 'DIRTY') return tr('It has conflicts with {base}: resolve them by hand.', { base })
+  if (status === 'BEHIND') return tr('The branch is behind {base}: rebase it first.', { base })
+  if (status === 'BLOCKED') return tr('The rules of {base} do not allow it yet: a review, a check or something else is missing.', { base })
+  if (mergeable !== 'MERGEABLE' || !['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(status)) return tr('GitHub is still working out whether it can be merged: try again in a moment.')
+  return methodsOf(t).length ? null : tr('The repository allows no way of merging.')
 }
 
 /** The one GitHub would offer goes first. */
@@ -167,12 +168,12 @@ export function createActions(log: (text: string) => void, gh: Run, stopping: Ab
   function refuseUnlessAllowed(action: Exclude<Action, { kind: 'comment' }>, t: Target) {
     const blocked = blocksOf(t)[action.kind]
     if (blocked) throw refuse('conflict', blocked)
-    if ('head' in action && action.head !== t.pullRequest.headRefOid) throw refuse('conflict', 'The branch changed since you loaded this page. Nothing was done: refresh and look at it again.')
-    if (action.kind === 'merge' && !methodsOf(t).includes(action.method)) throw refuse('conflict', 'The repository does not allow that way of merging.')
+    if ('head' in action && action.head !== t.pullRequest.headRefOid) throw refuse('conflict', tr('The branch changed since you loaded this page. Nothing was done: refresh and look at it again.'))
+    if (action.kind === 'merge' && !methodsOf(t).includes(action.method)) throw refuse('conflict', tr('The repository does not allow that way of merging.'))
     if (action.kind === 'labels' || action.kind === 'reviewers') {
       const known = action.kind === 'labels' ? labelsOf(t).map((l) => l.name) : peopleOf(t)
       const lost = [...action.add, ...action.remove].find((name) => !known.includes(name))
-      if (lost !== undefined) throw refuse('conflict', `${lost} is not available any more. Nothing was done.`)
+      if (lost !== undefined) throw refuse('conflict', tr('{name} is not available any more. Nothing was done.', { name: lost }))
     }
   }
 
@@ -194,9 +195,9 @@ export function createActions(log: (text: string) => void, gh: Run, stopping: Ab
       const reason = reasonOf(e)
       log(`${repo}#${number}: ${action.kind} failed: ${reason}`)
       throw new Error([
-        ...(done ? ['The new reviewers were asked, but the others were not removed.'] : []), reason,
+        ...(done ? [tr('The new reviewers were asked, but the others were not removed.')] : []), reason,
         // GitHub refused it for sure only with a 4xx: any other error may come after it was done.
-        ...(/\(HTTP 4\d\d\)/.test(reason) ? [] : ['It may have been done all the same: look at it in GitHub before trying again.'])
+        ...(/\(HTTP 4\d\d\)/.test(reason) ? [] : [tr('It may have been done all the same: look at it in GitHub before trying again.')])
       ].join(' '))
     }
   }
@@ -223,7 +224,7 @@ export function createActions(log: (text: string) => void, gh: Run, stopping: Ab
     async run(repo: string, number: number, input: Action | null | undefined): Promise<void> {
       const action = validAction(input)
       const key = `${repo.toLowerCase()}#${number}`
-      if (running.has(key)) throw refuse('conflict', 'Another action on this pull request is under way: wait for it to end.')
+      if (running.has(key)) throw refuse('conflict', tr('Another action on this pull request is under way: wait for it to end.'))
       running.add(key)
       try {
         await act(repo, number, action)

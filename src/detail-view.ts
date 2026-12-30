@@ -1,7 +1,8 @@
 // One PR: header, actions, status strip, and the Conversation, Checks and Files tabs, laid out as Orca's own page.
 import { ACTIONS, openAction } from './actions-view'
 import { diffLines } from './diff'
-import { ago, avatar, button, el, icon, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { tr, type Text } from './i18n'
 import type { Action, Check, Comment, Entry, Pr, PrDetail, PrFile } from './protocol'
 import { safeHtml } from './safe-html'
 import { watchControl } from './watch-view'
@@ -98,10 +99,10 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
   /** Ends every request of the PR on show when it is left or refreshed. */
   let session = new AbortController()
 
-  const backButton = button('Back to the list', () => { session.abort(); back(pr) }, icon('back'))
+  const backButton = button(tr('Back to the list'), () => { session.abort(); back(pr) }, icon('back'))
   const where = el('span')
-  const refresh = button('Refresh', () => void load())
-  const github = button('Open in GitHub', () => void open(prUrl()), icon('external'), 'Open in GitHub')
+  const refresh = button(tr('Refresh'), () => void load())
+  const github = button(tr('Open in GitHub'), () => void open(prUrl()), icon('external'), tr('Open in GitHub'))
   for (const node of [backButton, refresh, github]) {
     node.className = 'external'
     node.title = node.getAttribute('aria-label')!
@@ -111,7 +112,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
   const facts = el('div', 'facts')
   const strip = el('div', 'strip')
   const actions = (Object.keys(ACTIONS) as Action['kind'][]).map((kind) => {
-    const { label } = ACTIONS[kind]
+    const label = tr(ACTIONS[kind].label)
     // Whatever GitHub answered, the page may be out of date.
     return { kind, node: button(label, () => { if (detail) openAction(kind, pr, detail.commit, () => void load()) }, label) }
   })
@@ -134,7 +135,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
   })) as Record<Tab, HTMLButtonElement>
   const tabList = el('div', 'tabs', ...TABS.map((name) => tabs[name]))
   tabList.setAttribute('role', 'tablist')
-  tabList.setAttribute('aria-label', 'Pull request')
+  tabList.setAttribute('aria-label', tr('Pull request'))
   tabList.onkeydown = ({ key }) => {
     const step = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0
     if (!step) return
@@ -152,7 +153,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
     try {
       await openExternal(url)
     } catch (e) {
-      failure = { text: `Could not open ${url}: ${reasonOf(e)}` }
+      failure = { text: `${tr('Could not open {url}', { url })}: ${reasonOf(e)}` }
       drawFrame()
     }
   }
@@ -193,7 +194,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
     } catch (e) {
       if (session !== mine || mine.signal.aborted) return
       // What is on screen stays: a failure says nothing about the PR.
-      failure = { text: `Could not load the pull request: ${reasonOf(e)}`, retry: () => void load() }
+      failure = { text: `${tr('Could not load the pull request')}: ${reasonOf(e)}`, retry: () => void load() }
     }
     loading = false
     draw()
@@ -223,10 +224,10 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
         if (fits) now.lines += size
         return fileCard(file, fits)
       }))
-      now.footer.replaceChildren(...(got.more ? [more('Load more files')] : now.shown.childElementCount ? [] : [quiet('No files changed.')]))
+      now.footer.replaceChildren(...(got.more ? [more(tr('Load more files'))] : now.shown.childElementCount ? [] : [quiet(tr('No files changed.'))]))
     } catch (e) {
       if (files !== now || mine.signal.aborted) return
-      const error = errorBar(`Could not load the files: ${reasonOf(e)}`, () => void loadFiles())
+      const error = errorBar(`${tr('Could not load the files')}: ${reasonOf(e)}`, () => void loadFiles())
       now.footer.replaceChildren(error)
     }
     now.loading = false
@@ -243,10 +244,10 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
     const kind = pr.state === 'open' && pr.draft ? 'draft' : pr.state
     where.textContent = `${pr.repo} · #${pr.number}`
     title.textContent = pr.title
-    const state = el('span', `id ${kind}`, icon(({ open: 'pr', draft: 'draft', merged: 'merge', closed: 'closed' } as const)[kind]), kind[0]!.toUpperCase() + kind.slice(1))
-    facts.replaceChildren(state, el('b', '', pr.author ?? 'unknown author'))
+    const state = el('span', `id ${kind}`, icon(({ open: 'pr', draft: 'draft', merged: 'merge', closed: 'closed' } as const)[kind]), tr(KINDS[kind]))
+    facts.replaceChildren(state, el('b', '', pr.author ?? tr('unknown author')))
     if (detail) facts.append(el('span', 'branch', detail.base), '←', el('span', 'branch', detail.head))
-    facts.append(el('span', 'plus', `+${pr.additions}`), el('span', 'minus', `-${pr.deletions}`), 'updated ', when(pr.updatedAt))
+    facts.append(el('span', 'plus', `+${pr.additions}`), el('span', 'minus', `-${pr.deletions}`), tr('updated '), when(pr.updatedAt))
     for (const { name, color } of pr.labels) {
       const label = el('span', 'label', name)
       label.style.setProperty('--c', `#${color}`)
@@ -264,14 +265,14 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
       const face = el('span', 'line', avatar(login, avatarUrl))
       face.title = login
       face.setAttribute('role', 'img')
-      face.setAttribute('aria-label', `Reviewer ${login}`)
+      face.setAttribute('aria-label', tr('Reviewer {login}', { login }))
       strip.append(face)
     }
 
     const failing = detail?.checks.filter((check) => check.tone === 'danger').length ?? 0
-    tabs.conversation.replaceChildren('Conversation')
-    tabs.checks.replaceChildren('Checks', ...(failing ? [el('span', 'count danger', `${failing} failing`)] : detail?.checks.length ? [el('span', 'count', String(detail.checks.length + detail.hiddenChecks))] : []))
-    tabs.files.replaceChildren('Files', el('span', 'count', String(pr.files)))
+    tabs.conversation.replaceChildren(tr('Conversation'))
+    tabs.checks.replaceChildren(tr('Checks'), ...(failing ? [el('span', 'count danger', tr('{n} failing', { n: failing }))] : detail?.checks.length ? [el('span', 'count', String(detail.checks.length + detail.hiddenChecks))] : []))
+    tabs.files.replaceChildren(tr('Files'), el('span', 'count', String(pr.files)))
 
     refresh.replaceChildren(icon(loading ? 'loading' : 'refresh'))
     banner.replaceChildren(...(failure ? [errorBar(failure.text, failure.retry)] : []))
@@ -287,28 +288,28 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
     // While a refresh is on its way the last answer stays.
     if (loading || failure) return
     const { description, conversation, hidden, checks, hiddenChecks } = detail
-    const opening = comment(description, 'wrote')
-    if (!description.html) opening.append(quiet('No description provided.'))
+    const opening = comment(description, tr('wrote'))
+    if (!description.html) opening.append(quiet(tr('No description provided.')))
     panels.conversation.replaceChildren(el('div', 'card', opening),
-      ...(hidden ? [quiet(`${hidden} older comments are not shown: open the PR in GitHub to read them.`)] : []), ...conversation.map(entry))
+      ...(hidden ? [quiet(tr('{n} older comments are not shown: open the PR in GitHub to read them.', { n: hidden }))] : []), ...conversation.map(entry))
     panels.checks.replaceChildren(...checks.map(checkRow),
-      ...(hiddenChecks ? [quiet(`${hiddenChecks} more checks are not shown: open the PR in GitHub to see them.`)] : []),
-      ...(checks.length ? [] : [quiet('No checks found.')]))
+      ...(hiddenChecks ? [quiet(tr('{n} more checks are not shown: open the PR in GitHub to see them.', { n: hiddenChecks }))] : []),
+      ...(checks.length ? [] : [quiet(tr('No checks found.'))]))
   }
 
   function comment(c: Comment, did: string): HTMLElement {
-    const who = c.author ?? 'unknown author'
+    const who = c.author ?? tr('unknown author')
     return el('div', 'comment', el('div', 'by', avatar(who, c.avatarUrl), el('b', '', who), `${did} `, when(c.at)),
       ...(c.html ? [safeHtml(c.html, (url) => void open(url))] : []))
   }
 
   function entry(e: Entry): HTMLElement {
-    if (e.kind !== 'thread') return el('div', 'card', comment(e, e.kind === 'review' ? e.state : 'commented'))
+    if (e.kind !== 'thread') return el('div', 'card', comment(e, e.kind === 'review' ? e.state : tr('commented')))
     const summary = el('summary', '', e.line ? `${e.path}:${e.line}` : e.path)
-    summary.append(el('span', 'muted', `${e.author ?? 'unknown author'}${e.replies.length ? ` +${e.replies.length}` : ''}`))
-    if (e.resolved) summary.append(pill({ label: 'Resolved', tone: 'success' }, 'success'))
-    if (e.outdated) summary.append(pill({ label: 'Outdated', tone: 'neutral' }, 'neutral'))
-    const card = el('details', 'card', summary, ...(e.hunk ? [diff(e.hunk, true)] : []), ...[e, ...e.replies].map((c) => comment(c, 'commented'))) as HTMLDetailsElement
+    summary.append(el('span', 'muted', `${e.author ?? tr('unknown author')}${e.replies.length ? ` +${e.replies.length}` : ''}`))
+    if (e.resolved) summary.append(pill({ label: tr('Resolved'), tone: 'success' }, 'success'))
+    if (e.outdated) summary.append(pill({ label: tr('Outdated'), tone: 'neutral' }, 'neutral'))
+    const card = el('details', 'card', summary, ...(e.hunk ? [diff(e.hunk, true)] : []), ...[e, ...e.replies].map((c) => comment(c, tr('commented')))) as HTMLDetailsElement
     card.open = !e.resolved
     return card
   }
@@ -320,7 +321,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
       el('span', 'muted', check.seconds === null ? check.label : `${check.label} · ${duration(check.seconds)}`))
     const { url } = check
     if (url && /^https?:\/\//i.test(url)) {
-      const link = button(`Open ${check.name}`, () => void open(url), icon('external'))
+      const link = button(tr('Open {name}', { name: check.name }), () => void open(url), icon('external'))
       link.className = 'external'
       link.title = url
       row.append(link)
@@ -349,7 +350,7 @@ function duration(seconds: number): string {
 }
 
 function errorBar(text: string, retry?: () => void): HTMLElement {
-  const node = el('div', 'error', el('span', '', text), ...(retry ? [button('Retry', retry, 'Retry')] : []))
+  const node = el('div', 'error', el('span', '', text), ...(retry ? [button(tr('Retry'), retry, tr('Retry'))] : []))
   node.setAttribute('role', 'alert')
   return node
 }
@@ -359,11 +360,11 @@ const bones = () => [1, 2, 3].map(() => el('div', 'bone'))
 
 function fileCard(file: PrFile, open: boolean): HTMLElement {
   const card = el('details', 'card file', el('summary', '',
-    el('span', '', file.oldPath ? `${file.oldPath} → ${file.path}` : file.path), el('span', 'muted', file.status),
+    el('span', '', file.oldPath ? `${file.oldPath} → ${file.path}` : file.path), el('span', 'muted', tr(file.status as Text)),
     el('span', 'plus', `+${file.additions}`), el('span', 'minus', `-${file.deletions}`))) as HTMLDetailsElement
   // Drawn when first opened; `open` fires it too.
   card.addEventListener('toggle', () => {
-    if (card.open && card.childElementCount === 1) card.append(file.patch ? diff(file.patch) : el('div', 'comment muted', 'No diff to show: the file is binary, only renamed, or too large.'))
+    if (card.open && card.childElementCount === 1) card.append(file.patch ? diff(file.patch) : el('div', 'comment muted', tr('No diff to show: the file is binary, only renamed, or too large.')))
   })
   card.open = open
   return card

@@ -1,4 +1,5 @@
 // What GitHub answers -> what a row shows. The rules are those of Orca's Tasks view (1.4.326, MIT).
+import { tr } from './i18n'
 import type { Distance, Pill, Pr } from './protocol'
 import { searchOf } from './query'
 
@@ -171,9 +172,9 @@ function reviewersOf(n: PrNode): Pr['reviewers'] {
 }
 
 function reviewOf(decision: string | null, reviewers: Pr['reviewers']): string {
-  if (decision === 'APPROVED') return 'Approved'
-  if (decision === 'CHANGES_REQUESTED') return 'Changes requested'
-  if (!reviewers[0]) return 'No reviewers'
+  if (decision === 'APPROVED') return tr('Approved')
+  if (decision === 'CHANGES_REQUESTED') return tr('Changes requested')
+  if (!reviewers[0]) return tr('No reviewers')
   return reviewers.length > 1 ? `${reviewers[0].login} +${reviewers.length - 1}` : reviewers[0].login
 }
 
@@ -198,29 +199,29 @@ function checksOf(contexts: Contexts | undefined): { state: ChecksState; pill: P
     counts[checkKind(state)] += count
   }
   const { passed, failed, cancelled, neutral, pending } = counts
-  if (!contexts?.totalCount) return { state: 'none', pill: { label: 'No checks found', tone: 'neutral' } }
-  if (failed) return { state: 'failure', pill: { label: `${failed} failing`, tone: 'danger' } }
-  if (pending) return { state: 'pending', pill: { label: `${pending} pending`, tone: 'warning' } }
-  if (cancelled) return { state: 'cancelled', pill: { label: 'Cancelled', tone: 'neutral' } }
-  if (passed) return { state: 'success', pill: { label: `${passed} of ${contexts.totalCount} checks passing`, tone: 'success' } }
-  return { state: 'neutral', pill: { label: `${neutral} unresolved`, tone: 'neutral' } }
+  if (!contexts?.totalCount) return { state: 'none', pill: { label: tr('No checks found'), tone: 'neutral' } }
+  if (failed) return { state: 'failure', pill: { label: tr('{n} failing', { n: failed }), tone: 'danger' } }
+  if (pending) return { state: 'pending', pill: { label: tr('{n} pending', { n: pending }), tone: 'warning' } }
+  if (cancelled) return { state: 'cancelled', pill: { label: tr('Cancelled'), tone: 'neutral' } }
+  if (passed) return { state: 'success', pill: { label: tr('{passed} of {total} checks passing', { passed, total: contexts.totalCount }), tone: 'success' } }
+  return { state: 'neutral', pill: { label: tr('{n} unresolved', { n: neutral }), tone: 'neutral' } }
 }
 
 /** The first thing in the way of merging, in the order Tasks looks. */
 function mergeOf(n: PrNode, checks: ChecksState): Pill {
-  if (n.state === 'MERGED') return { label: 'Merged', tone: 'neutral' }
-  if (n.state === 'CLOSED') return { label: 'Closed', tone: 'neutral' }
-  if (n.isDraft) return { label: 'Draft', tone: 'neutral' }
-  if (n.reviewDecision === 'REVIEW_REQUIRED') return { label: 'Approval required', tone: 'warning' }
-  if (n.reviewDecision === 'CHANGES_REQUESTED') return { label: 'Changes requested', tone: 'danger' }
-  if (n.mergeable === 'CONFLICTING' || n.mergeStateStatus === 'DIRTY') return { label: 'Conflicts', tone: 'danger' }
-  if (n.mergeStateStatus === 'BEHIND') return { label: 'Behind', tone: 'warning' }
-  if (n.mergeStateStatus === 'BLOCKED') return { label: 'Blocked', tone: 'danger' }
+  if (n.state === 'MERGED') return { label: tr('Merged'), tone: 'neutral' }
+  if (n.state === 'CLOSED') return { label: tr('Closed'), tone: 'neutral' }
+  if (n.isDraft) return { label: tr('Draft'), tone: 'neutral' }
+  if (n.reviewDecision === 'REVIEW_REQUIRED') return { label: tr('Approval required'), tone: 'warning' }
+  if (n.reviewDecision === 'CHANGES_REQUESTED') return { label: tr('Changes requested'), tone: 'danger' }
+  if (n.mergeable === 'CONFLICTING' || n.mergeStateStatus === 'DIRTY') return { label: tr('Conflicts'), tone: 'danger' }
+  if (n.mergeStateStatus === 'BEHIND') return { label: tr('Behind'), tone: 'warning' }
+  if (n.mergeStateStatus === 'BLOCKED') return { label: tr('Blocked'), tone: 'danger' }
   if (n.mergeable === 'MERGEABLE' || ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(n.mergeStateStatus)) {
-    if (checks === 'failure') return { label: 'Checks failed', tone: 'danger' }
-    if (checks === 'cancelled') return { label: 'Cancelled', tone: 'neutral' }
-    if (checks === 'pending') return { label: 'Checks pending', tone: 'warning' }
-    return { label: 'Able to merge', tone: 'success' }
+    if (checks === 'failure') return { label: tr('Checks failed'), tone: 'danger' }
+    if (checks === 'cancelled') return { label: tr('Cancelled'), tone: 'neutral' }
+    if (checks === 'pending') return { label: tr('Checks pending'), tone: 'warning' }
+    return { label: tr('Able to merge'), tone: 'success' }
   }
-  return checks === 'success' ? { label: 'Checks passed', tone: 'success' } : { label: 'Checking', tone: 'neutral' }
+  return checks === 'success' ? { label: tr('Checks passed'), tone: 'success' } : { label: tr('Checking'), tone: 'neutral' }
 }

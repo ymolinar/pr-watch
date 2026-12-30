@@ -99,6 +99,8 @@ export type Watched = {
   seconds: number | null
   /** ISO 8601; null before the first check. */
   checkedAt: string | null
+  /** When the next check is due, ISO 8601; null while one is under way. */
+  next: string | null
   /** Why the last check failed. */
   error: string | null
 }
@@ -175,6 +177,8 @@ declare module 'orca' {
     'filters.options': { input: { repos: string[] }; output: { users: string[]; labels: string[] } }
     /** GitHub avatars as `data:` URLs, by the URL asked for: the board has no network. Failed ones are left out. */
     avatars: { input: { urls: string[] }; output: Record<string, string> }
+    /** Orca's language, a BCP 47 tag: Orca tells it to the board only. The worker saves it, for its notifications and the status bar. */
+    'locale.set': { input: { locale: string } }
     'watch.list': { output: WatchState }
     /** These three answer once it is saved; `watch.changed` brings the new state. */
     'watch.start': { input: { repo: string; number: number } }
