@@ -14,6 +14,10 @@ const PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].join(':
 
 const BOARD = fileURLToPath(new URL('../board/prs.prwatch', import.meta.url))
 
+// Orca does not tell a plugin its id: it installs it in `plugins/<id>/<hash>/`, and one loaded from a folder is `local.`.
+export const pluginKey = (board: string): string =>
+  /\/([\w-]+\.pr-watch)\/[0-9a-f]{64}\/board\/prs\.prwatch$/.exec(board)?.[1] ?? 'local.pr-watch'
+
 // Aborted by deactivate: a stopped worker does not take its `gh` processes with it.
 let stopping = new AbortController()
 
@@ -76,7 +80,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const watcher = createWatcher(orca, (args, signal) => deps.gh(args, signal), stopping.signal, (title, body) => deps.notifier([
     '-title', `PR Watch: ${title}`, '-message', body, '-activate', 'com.stablyai.orca',
     // A shell runs it: only text of ours. `plugin open` does not bring Orca forward; `-activate` does.
-    '-execute', `export PATH=${PATH}; orca plugin open local.pr-watch --editor ${quote(BOARD)}`
+    '-execute', `export PATH=${PATH}; orca plugin open ${pluginKey(BOARD)} --editor ${quote(BOARD)}`
   ], stopping.signal))
   orca.panels.handle('watch.list', () => watcher.list())
   orca.panels.handle('watch.start', async (input) => { await watcher.start(...validPr(input)); return null })

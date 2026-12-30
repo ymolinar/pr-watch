@@ -154,9 +154,6 @@ Your own comments and reviews do not notify, and neither does the first check. W
 With `terminal-notifier`, a click brings Orca forward and opens the board, and the notifications follow its settings in macOS, not
 Orca's. Without it Orca shows them, and a click opens nothing.
 
-> **Known problem:** opening the board with that click only works when the plugin is loaded from a folder. Installed from GitHub, the click
-> does not open it.
-
 ### Rebase
 
 ![The rebase dialog: repository, branch, base and commit, how far behind it is, and a warning that the remote branch is rewritten](docs/screenshots/rebase.png)
