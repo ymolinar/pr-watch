@@ -331,3 +331,11 @@ test('with terminal-notifier, a click on the notification opens the board, and O
   assert.match(valueOf('-execute'), /^export PATH=[\w/:]+; orca plugin open local\.pr-watch --editor '\/.*\/board\/prs\.prwatch'$/)
   assert.equal(notices().length, 0)
 }, saved(7)))
+
+test('the click opens the board with the id Orca installed the plugin under, or the one of a folder', () => {
+  const hash = 'a1'.repeat(32)
+  assert.equal(main.pluginKey(`/Users/me/Library/Application Support/orca/plugins/ymolinar.pr-watch/${hash}/board/prs.prwatch`), 'ymolinar.pr-watch')
+  assert.equal(main.pluginKey('/Users/me/code/pr-watch/board/prs.prwatch'), 'local.pr-watch')
+  // It goes in a shell line: nothing but an id is taken from the path.
+  assert.equal(main.pluginKey(`/tmp/$(id).pr-watch/${hash}/board/prs.prwatch`), 'local.pr-watch')
+})
