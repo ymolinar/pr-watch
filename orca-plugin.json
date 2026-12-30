@@ -1,0 +1,61 @@
+{
+  "manifestVersion": 2,
+  "id": "pr-watch",
+  "name": "PR Watch",
+  "version": "0.1.0",
+  "description": "Watches your open GitHub PRs and the PRs of chosen repositories.",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "The PR Watch board: a list of pull requests with their reviewers, checks and merge state, and a notification that one was approved and its checks passed"
+  },
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "board",
+        "title": "PR Watch",
+        "extensions": [
+          ".prwatch"
+        ],
+        "entry": "src/board.ts",
+        "frame": "isolated"
+      }
+    ],
+    "settings": [
+      {
+        "key": "interval",
+        "title": "Check interval (seconds)",
+        "description": "How often each watched PR is checked, unless it has its own interval.",
+        "type": "integer",
+        "default": 120,
+        "minimum": 15,
+        "maximum": 3600
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "watch",
+        "icon": "branch",
+        "text": "0 PRs",
+        "tooltip": "PR Watch"
+      }
+    ]
+  }
+}

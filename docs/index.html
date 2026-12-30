@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Watch: follow your GitHub pull requests from Orca</title>
+<meta name="description" content="An Orca plugin that watches your GitHub pull requests, tells you what happened to them, and lets you review, rebase and merge them.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+/* The colours are those of the icon. */
+:root {
+  color-scheme: light;
+  --paper: #e8edf4; --card: #fff; --ink: #1e293b; --soft: #4b5b76; --slate: #3b4a66; --line: #c3cddb;
+  --branch: #12a572; --amber: #d08a0b; --red: #d0345a;
+  --display: ui-rounded, "SF Pro Rounded", Nunito, Quicksand, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*, ::before { box-sizing: border-box }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; overflow-wrap: break-word }
+img { display: block; width: 100%; height: auto }
+a { color: inherit; text-underline-offset: 3px }
+:focus-visible { outline: 3px solid var(--branch); outline-offset: 3px; border-radius: 4px }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0 }
+p, ul, ol { margin: 0 }
+code { font: .88em var(--mono) }
+.wrap { width: min(1080px, 100% - 40px); margin-inline: auto }
+
+.top { background: var(--ink); color: #f1f5f9; padding: 28px 0 150px }
+.brand { display: flex; align-items: center; gap: 12px; font: 700 19px var(--display) }
+.brand img { width: 40px }
+.brand a { margin-left: auto; font: 400 16px system-ui, sans-serif }
+.top h1 { max-width: 17ch; margin-top: 72px; font-size: clamp(38px, 6.4vw, 68px); font-weight: 800; letter-spacing: -.02em }
+.top p { max-width: 58ch; margin-top: 22px; font-size: 19px; color: #cbd5e1 }
+.go { display: inline-block; margin-top: 30px; padding: 11px 20px; border-radius: 10px; background: #34d399; color: #10241d; font-weight: 650; text-decoration: none }
+.go:hover { background: #5be0b0 }
+.hero { margin-top: -104px }
+.shot { display: block; overflow: hidden; border-radius: 10px; background: #18181b; box-shadow: 0 0 0 1px #0f172a, 0 18px 40px -18px #1e293b99 }
+
+/* Two lines, as in a git graph: main on the left, and the branch of the pull request beside it. */
+.life { --x: 14px; --y: 54px; position: relative; padding-left: 98px }
+.life ol { padding: 0; list-style: none }
+.intro { margin-top: 96px; margin-bottom: 40px }
+.intro h2 { font-size: clamp(28px, 4vw, 40px) }
+.intro p { max-width: 60ch; margin-top: 12px; color: var(--soft) }
+.main-line { position: absolute; left: var(--x); top: 0; bottom: 0; width: 5px; margin-left: -2.5px; border-radius: 3px; background: var(--line) }
+.branch-line { position: absolute; left: var(--y); top: 80px; bottom: 80px; width: 5px; margin-left: -2.5px; background: var(--branch) }
+.curve { position: absolute; left: 0; width: 70px; height: 81px; fill: none; stroke: var(--branch); stroke-width: 5; stroke-linecap: round }
+.curve.out { top: 0 }
+.curve.in { bottom: 0 }
+.life li { position: relative; padding: 70px 0 34px }
+.life li::before { content: ""; position: absolute; left: calc(var(--y) - 98px - 11px); top: 89px; width: 22px; height: 22px; border: 5px solid var(--dot, var(--branch)); border-radius: 50%; background: var(--paper) }
+.life li:last-of-type { padding-bottom: 110px }
+.notice { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 10px 18px 10px 11px; border-radius: 16px; background: var(--card); box-shadow: 0 6px 18px -10px #1e293b88; font-size: 15px; line-height: 1.35 }
+.notice img { width: 38px; flex: none }
+.notice b { display: block; font-weight: 650 }
+.life h3 { margin-top: 24px; font-size: clamp(23px, 3vw, 30px) }
+.life h3 + p { max-width: 64ch; margin: 10px 0 0; color: var(--soft) }
+.life .shot { margin-top: 26px }
+.amber { --dot: var(--amber) }
+.red { --dot: var(--red) }
+
+.install { margin-top: 70px; padding: 76px 0; background: var(--slate); color: #f1f5f9 }
+.install h2, .facts h2 { font-size: clamp(28px, 4vw, 40px) }
+.install ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 30px; padding-left: 26px }
+.install li::marker { font: 700 1em var(--display); color: #6ee7b7 }
+.install p { max-width: 70ch }
+pre { margin: 10px 0 0; padding: 13px 16px; border-radius: 8px; background: var(--ink); overflow-x: auto; font: 15px/1.6 var(--mono) }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 48px 64px; padding: 76px 0 }
+.facts h2 { font-size: 27px }
+.facts ul { display: grid; gap: 10px; margin-top: 16px; padding-left: 20px; color: var(--soft) }
+footer { padding: 26px 0 46px; border-top: 2px solid var(--line); color: var(--soft); font-size: 15px }
+
+@media (max-width: 640px) {
+  .life { --x: 6px; --y: 24px; padding-left: 46px }
+  .life li::before { left: calc(var(--y) - 46px - 11px) }
+  .curve { width: 31px }
+  .top h1 { margin-top: 48px }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><img src="icon.svg" alt="" width="40" height="40">PR Watch <a href="https://github.com/ymolinar/pr-watch">Source on GitHub</a></div>
+    <h1>Your pull requests, watched while you work</h1>
+    <p>PR Watch is a plugin for the Orca editor. It checks the GitHub pull requests you choose, tells you what happened to them, and lets you review, rebase and merge them in the same place.</p>
+    <a class="go" href="#install">Install the plugin</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <a class="shot" href="screenshots/list.png"><img src="screenshots/list.png" width="2640" height="800" alt="The list of pull requests, each with its reviewers, checks, merge state and a button to start or stop watching it"></a>
+  </div>
+
+  <div class="wrap intro">
+    <h2>From the first commit to the merge</h2>
+    <p>Each stop below begins with a notification you would get. The screens are the real ones, with invented data.</p>
+  </div>
+
+  <div class="wrap life">
+    <span class="main-line" aria-hidden="true"></span><span class="branch-line" aria-hidden="true"></span>
+    <svg class="curve out" viewBox="0 0 70 81" preserveAspectRatio="none" aria-hidden="true"><path d="M14 3C14 44 54 38 54 81" vector-effect="non-scaling-stroke"/></svg>
+    <svg class="curve in" viewBox="0 0 70 81" preserveAspectRatio="none" aria-hidden="true"><path d="M54 0C54 43 14 37 14 78" vector-effect="non-scaling-stroke"/></svg>
+    <ol role="list">
+    <li>
+      <div class="notice"><img src="icon.svg" alt="" width="38" height="38"><span><b>web#471 Dark mode for the dashboard</b>New commits</span></div>
+      <h3>Press Start and get on with something else</h3>
+      <p>It checks the pull request every two minutes, or as often as you set, and goes on after you restart Orca. The status bar sums up all those you watch.</p>
+      <a class="shot" href="screenshots/menu.png"><img loading="lazy" src="screenshots/menu.png" width="2640" height="880" alt="The menu of a watched pull request: when it was last checked, its interval, Rebase and Go to worktree"></a>
+    </li>
+    <li>
+      <div class="notice"><img src="icon.svg" alt="" width="38" height="38"><span><b>billing#482 Export invoices as CSV</b>bruno: 1 new comment on the code</span></div>
+      <h3>Read the conversation without opening GitHub</h3>
+      <p>The description, comments, reviews and threads on the code, with the lines they are about. You can comment, approve, and change reviewers and labels from there.</p>
+      <a class="shot" href="screenshots/detail.png"><img loading="lazy" src="screenshots/detail.png" width="2200" height="1380" alt="The page of a pull request, with its actions, a thread on the code and an approval"></a>
+    </li>
+    <li class="red">
+      <div class="notice"><img src="icon.svg" alt="" width="38" height="38"><span><b>billing#466 Upgrade the payment client</b>Checks: 2 failing</span></div>
+      <h3>Find out about a failed check when it fails</h3>
+      <p>The page lists the failed checks first, each with a link to it. The next tab has the changed files with their diff.</p>
+      <a class="shot" href="screenshots/checks.png"><img loading="lazy" src="screenshots/checks.png" width="2200" height="980" alt="The Checks tab of a pull request: two failed checks first, then those that passed"></a>
+    </li>
+    <li class="amber">
+      <div class="notice"><img src="icon.svg" alt="" width="38" height="38"><span><b>web#471 Dark mode for the dashboard</b>Behind the base branch</span></div>
+      <h3>Rebase without losing work</h3>
+      <p>GitHub rebases the remote branch of your own pull request, after you confirm. It is refused if your local copy has changes not committed or not pushed, and the commit before is saved.</p>
+      <a class="shot" href="screenshots/rebase.png"><img loading="lazy" src="screenshots/rebase.png" width="2640" height="800" alt="The rebase dialog, with the branch, its base, how far behind it is and a warning that the remote branch is rewritten"></a>
+    </li>
+    <li>
+      <div class="notice"><img src="icon.svg" alt="" width="38" height="38"><span><b>billing#482 Export invoices as CSV</b>bruno approved<br>Checks passed</span></div>
+      <h3>Merge it, and it stops being watched</h3>
+      <p>With a merge commit, squash or rebase, whichever the repository allows. It never goes over the rules of the branch, and it is refused if someone pushed after you looked.</p>
+    </li>
+    </ol>
+  </div>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <ol>
+        <li><p>Sign in to the <a href="https://cli.github.com">GitHub CLI</a>. The plugin uses that session.</p><pre tabindex="0"><code>gh auth login</code></pre></li>
+        <li><p>Ask Orca for the plugin. It shows the access it needs and a fingerprint, and installs nothing yet.</p><pre tabindex="0"><code>orca plugin install ymolinar/pr-watch</code></pre></li>
+        <li><p>If you agree, approve that fingerprint.</p><pre tabindex="0"><code>orca plugin install ymolinar/pr-watch --approve &lt;fingerprint&gt;</code></pre></li>
+        <li><p>Open the board: it is an editor for any <code>.prwatch</code> file.</p><pre tabindex="0"><code>echo "PR Watch" &gt; prs.prwatch
+orca plugin open ymolinar.pr-watch --editor ./prs.prwatch</code></pre></li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="wrap facts">
+    <section>
+      <h2>What you need</h2>
+      <ul>
+        <li>Orca 1.4.248 or later, desktop</li>
+        <li>The GitHub CLI, signed in</li>
+        <li>A project with a GitHub remote open in Orca</li>
+        <li>On macOS, terminal-notifier if you want a click on a notification to bring Orca forward</li>
+      </ul>
+    </section>
+    <section>
+      <h2>What it does with your account</h2>
+      <ul>
+        <li>It never reads or stores GitHub tokens</li>
+        <li>It writes in GitHub only after you confirm it</li>
+        <li>Each change is sent once, and never retried</li>
+      </ul>
+    </section>
+    <section>
+      <h2>What it does not do</h2>
+      <ul>
+        <li>Watch while Orca is closed: you are told when it opens</li>
+        <li>Work with anything but github.com</li>
+        <li>Request changes, reopen, or use a merge queue</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<footer><div class="wrap">Everything else is in the <a href="https://github.com/ymolinar/pr-watch#readme">README</a>.</div></footer>
+</body>
+</html>

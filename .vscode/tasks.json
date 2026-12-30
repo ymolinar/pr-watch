@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "orca: types", "type": "shell", "command": "orca plugin types .", "problemMatcher": [] },
+    { "label": "orca: validate", "type": "shell", "command": "orca plugin validate .", "problemMatcher": [] },
+    { "label": "orca: check", "type": "shell", "command": "orca plugin check .", "problemMatcher": [] },
+    { "label": "orca: test", "type": "shell", "command": "orca plugin test .", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "orca: dev watch", "type": "shell", "command": "orca plugin dev watch .", "isBackground": true, "problemMatcher": [] }
+  ]
+}

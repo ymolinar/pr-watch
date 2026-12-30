@@ -1,0 +1,23 @@
+name: Main only from dev
+
+on:
+  pull_request:
+    branches: [main]
+    # "edited" covers a PR whose base is changed to main after it was opened.
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The PR must come from dev of this repository
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::main only takes releases from dev, not from $HEAD_REPO:$HEAD_REF"
+            exit 1
+          fi
