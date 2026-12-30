@@ -1,6 +1,6 @@
 // What a check of a watched PR finds, and what is new since the one before: the lines of its notification.
 import type { Pr } from './protocol'
-import { prFields, prVariables, some, toPr, type Nodes, type PrNode } from './prs'
+import { prFields, prVariables, some, toPr, type BaseRef, type Nodes, type PrNode } from './prs'
 
 /** What the last check saw. It is saved, so that a restart neither repeats a notice nor misses what came meanwhile. */
 export type Seen = {
@@ -21,7 +21,7 @@ export type Seen = {
 const QUERY = `query($owner: String!, $name: String!, $number: Int!, $head: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {${prFields(3)}
-      headRefOid baseRef { compare(headRef: $head) { behindBy } }
+      headRefOid baseRef { compare(headRef: $head) { behindBy aheadBy } }
       comments(last: 50) { nodes { createdAt author { login } } }
       reviews(last: 50) { nodes { state submittedAt author { login } comments { totalCount } } }
       suites: commits(last: 1) { nodes { commit { checkSuites(first: 100) { nodes { status workflowRun { id } } } } } }
@@ -31,7 +31,7 @@ const QUERY = `query($owner: String!, $name: String!, $number: Int!, $head: Stri
 type Author = { login: string } | null
 type NewsNode = PrNode & {
   headRefOid: string
-  baseRef: { compare: { behindBy: number } | null } | null
+  baseRef: BaseRef
   comments: Nodes<{ createdAt: string; author: Author }>
   reviews: Nodes<{ state: string; submittedAt: string | null; author: Author; comments: { totalCount: number } }> | null
   suites: Nodes<{ commit: { checkSuites: Nodes<{ status: string; workflowRun: { id: string } | null }> | null } }>

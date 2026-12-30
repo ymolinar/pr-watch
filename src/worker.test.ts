@@ -48,7 +48,8 @@ test('prs.list answers what a row shows', async () => {
       files: 2, additions: 10, deletions: 3, labels: [{ name: 'bug', color: 'd73a4a' }],
       reviewers: [], review: 'No reviewers',
       checks: { label: '1 of 1 checks passing', tone: 'success' },
-      merge: { label: 'Able to merge', tone: 'success' }
+      merge: { label: 'Able to merge', tone: 'success' },
+      distance: null
     }]
   })
 })
@@ -75,6 +76,24 @@ test('prs.list refuses a bad page, repository or query without running gh', asyn
     await assert.rejects(list(async () => { ran = true; return answer([]) }, input))
   }
   assert.equal(ran, false)
+})
+
+test('prs.distance compares each PR with its base, in the order asked, and null is one GitHub cannot compare', async () => {
+  const calls: string[][] = []
+  main.deps.gh = async (args) => {
+    calls.push(args)
+    const compared = (compare: unknown) => ({ pullRequest: { baseRef: { compare } } })
+    return JSON.stringify({ data: { p1: { pullRequest: { baseRef: null } }, p0: compared({ behindBy: 55, aheadBy: 18 }), p2: null } })
+  }
+  const worker = await mountWorker(main, { host: mockHost() })
+  const pr = (number: unknown, repo = 'acme/app') => ({ repo, number }) as { repo: string; number: number }
+  assert.deepEqual(await worker.request('prs.distance', { prs: [pr(7), pr(8), pr(9, 'acme/web')] }), [{ behind: 55, ahead: 18 }, null, null])
+  assert.match(calls[0]!.at(-1)!, /p0: repository\(owner: "acme", name: "app"\) { pullRequest\(number: 7\) .*"refs\/pull\/7\/head".* p2: repository\(owner: "acme", name: "web"\) { pullRequest\(number: 9\)/)
+  for (const prs of [null, [], [pr('7')], [pr(7), pr(7, 'acme/app") { x')], Array(26).fill(pr(7))]) {
+    await assert.rejects(worker.request('prs.distance', { prs } as never))
+  }
+  assert.equal(calls.length, 1)
+  await worker.deactivate()
 })
 
 test('prs.list rejects with the reason when gh fails', async () => {

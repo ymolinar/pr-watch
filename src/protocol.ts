@@ -4,6 +4,9 @@ export type Tone = 'neutral' | 'success' | 'warning' | 'danger'
 /** A state pill, worded as Orca's Tasks view words it. */
 export type Pill = { label: string; tone: Tone }
 
+/** Commits of the base branch that a PR lacks, and its own that the base lacks. */
+export type Distance = { behind: number; ahead: number }
+
 /** One row of the list. Its texts are written by other people. */
 export type Pr = {
   /** `owner/name`. */
@@ -29,6 +32,8 @@ export type Pr = {
   review: string
   checks: Pill
   merge: Pill
+  /** Null when not asked, as in `prs.list`, or when GitHub cannot compare. */
+  distance: Distance | null
 }
 
 export type Comment = {
@@ -160,6 +165,8 @@ declare module 'orca' {
     /** A page (from 0) of the PRs of `repos` that match `query`, in GitHub's search syntax; the newest first
      *  unless it says otherwise. Rejects with the reason when `gh` fails. */
     'prs.list': { input: { page: number; repos: string[]; query: string }; output: { prs: Pr[]; pages: number } }
+    /** How far each PR is from its base, in the order asked: at most a page of them. Apart from the list, which GitHub's search answers without it. */
+    'prs.distance': { input: { prs: { repo: string; number: number }[] }; output: (Distance | null)[] }
     /** A PR and all that its page shows, except the files. */
     'prs.detail': { input: { repo: string; number: number }; output: PrDetail }
     /** A page (from 0) of the files a PR changes. */
