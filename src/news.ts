@@ -1,4 +1,5 @@
 // What a check of a watched PR finds, and what is new since the one before: the lines of its notification.
+import { plural, tr } from './i18n'
 import type { Pr } from './protocol'
 import { prFields, prVariables, some, toPr, type BaseRef, type Nodes, type PrNode } from './prs'
 
@@ -63,44 +64,42 @@ export function readCheck(stdout: string, old: Seen | null): { pr: Pr; seen: See
   if (!old) return { pr, seen, news: [] }
 
   const isNew = (at: string, author: Author) => at > old.at && author?.login !== viewer.login
-  const nameOf = (author: Author) => author?.login ?? 'Someone'
+  const nameOf = (author: Author) => author?.login ?? tr('Someone')
   const news: string[] = []
-  if (pr.state !== 'open') news.push(pr.state === 'merged' ? 'Merged' : 'Closed')
+  if (pr.state !== 'open') news.push(pr.state === 'merged' ? tr('Merged') : tr('Closed'))
 
   const talk = new Map<string, { comments: number; onCode: number }>()
   const talkOf = (name: string) => talk.get(name) ?? talk.set(name, { comments: 0, onCode: 0 }).get(name)!
   for (const { at, author, state, comments: { totalCount } } of reviews) {
     if (!isNew(at, author)) continue
     const name = nameOf(author)
-    const onCode = totalCount ? ` (${count(totalCount, 'comment')} on the code)` : ''
-    if (/copilot/i.test(name)) news.push(`Copilot finished its review${onCode}`)
-    else if (state === 'CHANGES_REQUESTED') news.push(`${name} requested changes${onCode}`)
-    else if (state === 'APPROVED') news.push(`${name} approved${onCode}`)
-    else if (state === 'COMMENTED' && !totalCount) news.push(`${name} left a review`)
+    const onCode = totalCount ? ` (${plural(totalCount, '1 comment on the code', '{n} comments on the code')})` : ''
+    if (/copilot/i.test(name)) news.push(tr('Copilot finished its review') + onCode)
+    else if (state === 'CHANGES_REQUESTED') news.push(tr('{name} requested changes', { name }) + onCode)
+    else if (state === 'APPROVED') news.push(tr('{name} approved', { name }) + onCode)
+    else if (state === 'COMMENTED' && !totalCount) news.push(tr('{name} left a review', { name }))
     // A reply on the code is a review of its own: they are added up.
     else if (state === 'COMMENTED') talkOf(name).onCode += totalCount
   }
   for (const { createdAt, author } of comments) if (isNew(createdAt, author)) talkOf(nameOf(author)).comments++
   for (const [name, said] of talk) {
-    if (said.comments) news.push(`${name}: ${count(said.comments, 'new comment')}`)
-    if (said.onCode) news.push(`${name}: ${count(said.onCode, 'new comment')} on the code`)
+    if (said.comments) news.push(plural(said.comments, '{name}: 1 new comment', '{name}: {n} new comments', { name }))
+    if (said.onCode) news.push(plural(said.onCode, '{name}: 1 new comment on the code', '{name}: {n} new comments on the code', { name }))
   }
 
   // On a merged or closed PR these no longer matter.
   if (pr.state === 'open') {
     const pushed = seen.head !== old.head
-    if (seen.ci !== 'pending' && (pushed || seen.ci !== old.ci)) news.push(seen.ci === 'success' ? 'Checks passed' : `Checks: ${pr.checks.label}`)
-    if (seen.conflict && old.conflict === false) news.push('Conflicts with the base branch')
+    if (seen.ci !== 'pending' && (pushed || seen.ci !== old.ci)) news.push(seen.ci === 'success' ? tr('Checks passed') : tr('Checks: {label}', { label: pr.checks.label }))
+    if (seen.conflict && old.conflict === false) news.push(tr('Conflicts with the base branch'))
     for (const name of seen.requested) {
-      if (!old.requested.includes(name)) news.push(name === viewer.login ? 'Your review was requested' : `Review requested from ${name}`)
+      if (!old.requested.includes(name)) news.push(name === viewer.login ? tr('Your review was requested') : tr('Review requested from {name}', { name }))
     }
-    if (pushed) news.push('New commits')
-    if (seen.behind && old.behind === false) news.push('Behind the base branch')
+    if (pushed) news.push(tr('New commits'))
+    if (seen.behind && old.behind === false) news.push(tr('Behind the base branch'))
   }
   return { pr, seen, news }
 }
-
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 
 /** Jobs that wait for others are not among the checks until they start: a workflow still running means more to come. */
 function ciOf(n: NewsNode, pr: Pr): Seen['ci'] {

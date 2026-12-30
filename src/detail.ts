@@ -1,4 +1,5 @@
 // What GitHub answers -> what the page of one PR shows.
+import { tr, type Text } from './i18n'
 import type { Check, Comment, Entry, Pill, PrDetail, PrFile } from './protocol'
 import { checkKind, prFields, prVariables, some, toPr, type Nodes, type PrNode } from './prs'
 
@@ -89,7 +90,7 @@ const toComment = (n: CommentNode): Comment => ({
   author: n.author?.login ?? null, avatarUrl: n.author?.avatarUrl ?? null, at: n.createdAt, html: n.bodyHTML
 })
 
-const REVIEW: Record<string, string> = { APPROVED: 'approved', CHANGES_REQUESTED: 'requested changes', DISMISSED: 'review dismissed' }
+const REVIEW: Record<string, Text> = { APPROVED: 'approved', CHANGES_REQUESTED: 'requested changes', DISMISSED: 'review dismissed' }
 
 /** The newest entries that fit in `budget` bytes, the oldest first. */
 function conversationOf(n: DetailNode, budget: number): Pick<PrDetail, 'conversation' | 'hidden'> {
@@ -101,7 +102,7 @@ function conversationOf(n: DetailNode, budget: number): Pick<PrDetail, 'conversa
   for (const r of some(n.reviews?.nodes)) {
     // One without words only holds its threads, which are listed; one not submitted is the person's own draft.
     if (!r.submittedAt || (r.state === 'COMMENTED' && !r.bodyHTML)) continue
-    entries.push({ kind: 'review', ...toComment(r), at: r.submittedAt, state: REVIEW[r.state] ?? 'reviewed' })
+    entries.push({ kind: 'review', ...toComment(r), at: r.submittedAt, state: tr(REVIEW[r.state] ?? 'reviewed') })
   }
   for (const t of threads) {
     const [first, ...replies] = some(t.comments.nodes).map(toComment)
@@ -125,7 +126,7 @@ const stateOf = (c: RunNode | StatusNode): string => ('context' in c ? c.state :
 function toCheck(c: RunNode | StatusNode): Check {
   const state = stateOf(c)
   const words = state.toLowerCase().replaceAll('_', ' ')
-  const pill = { label: words[0]!.toUpperCase() + words.slice(1), tone: TONE[checkKind(state)] }
+  const pill = { label: tr((words[0]!.toUpperCase() + words.slice(1)) as Text), tone: TONE[checkKind(state)] }
   if ('context' in c) return { ...pill, name: c.context, workflow: null, url: c.targetUrl, seconds: null }
   const seconds = c.startedAt && c.completedAt ? Math.max(0, (Date.parse(c.completedAt) - Date.parse(c.startedAt)) / 1000) : null
   return { ...pill, name: c.name, workflow: c.checkSuite?.workflowRun?.workflow.name ?? null, url: c.detailsUrl, seconds }

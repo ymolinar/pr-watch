@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import './protocol'
 import { createActions } from './actions'
 import { detailArgs, filesArgs, MAX_FILE_PAGES, parseDetail, parseFiles } from './detail'
+import { setLocale, tr } from './i18n'
 import { distanceArgs, isRepo, listArgs, MAX_PAGES, optionsArgs, PAGE_SIZE, parseDistance, parseList, parseOptions, parseRepos, worktreeOf } from './prs'
 import { createRebaser, quote } from './rebase'
 import { createWatcher } from './watch'
@@ -25,7 +26,7 @@ let stopping = new AbortController()
 const run = (file: string) => (args: string[], signal?: AbortSignal): Promise<string> =>
   new Promise((resolve, reject) =>
     execFile(file, args, { signal, timeout: 30000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, PATH } }, (err, out, errOut) =>
-      err ? reject(new Error(errOut.trim() || (err.killed && !signal?.aborted ? `${file} did not answer in 30 s` : err.message))) : resolve(out)))
+      err ? reject(new Error(errOut.trim() || (err.killed && !signal?.aborted ? tr('{program} did not answer in 30 s', { program: file }) : err.message))) : resolve(out)))
 
 // Swappable in tests.
 export const deps = {
@@ -62,8 +63,10 @@ function isAvatarUrl(url: unknown): url is string {
   return typeof url === 'string' && URL.canParse(url) && new URL(url).origin === 'https://avatars.githubusercontent.com'
 }
 
-export default function activate(orca: OrcaWorkerApi): void {
+export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   stopping = new AbortController()
+  // Before anything that writes a text.
+  setLocale(await orca.storage.get('locale').catch((e) => orca.log(`language not read: ${e}`)))
   // A call ends with the worker, or when the board that asked closes.
   const until = (signal: AbortSignal) => AbortSignal.any([stopping.signal, signal])
 
@@ -82,6 +85,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     // A shell runs it: only text of ours. `plugin open` does not bring Orca forward; `-activate` does.
     '-execute', `export PATH=${PATH}; orca plugin open ${pluginKey(BOARD)} --editor ${quote(BOARD)}`
   ], stopping.signal))
+  orca.panels.handle('locale.set', async (input) => {
+    if (typeof input?.locale !== 'string' || input.locale.length > 200) throw invalid('locale')
+    setLocale(input.locale)
+    await orca.storage.set('locale', input.locale)
+    await watcher.redraw()
+    return null
+  })
   orca.panels.handle('watch.list', () => watcher.list())
   orca.panels.handle('watch.start', async (input) => { await watcher.start(...validPr(input)); return null })
   orca.panels.handle('watch.stop', async (input) => { await watcher.stop(...validPr(input)); return null })
@@ -110,7 +120,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     logged('worktree.has', signal, findWorktree(input, until(signal)).then((id) => id !== null)))
   orca.panels.handle('worktree.open', async (input, { signal }) => {
     const id = await findWorktree(input, until(signal))
-    if (!id) throw Object.assign(new Error('Orca has no worktree for it now.'), { code: 'not_found' })
+    if (!id) throw Object.assign(new Error(tr('Orca has no worktree for it now.')), { code: 'not_found' })
     await logged('worktree.open', signal, deps.orca(['worktree', 'activate', '--worktree', `id:${id}`], until(signal)))
     return null
   })

@@ -1,4 +1,5 @@
 // Pieces both views draw with. Text goes in as text nodes, never as HTML.
+import { languageNow, tr } from './i18n'
 import type { Pill, Tone } from './protocol'
 
 export const ICONS = {
@@ -16,6 +17,9 @@ export const ICONS = {
   back: 'm15 18-6-6 6-6',
   loading: 'M21 12a9 9 0 1 1-6.219-8.56'
 } satisfies Record<Tone | 'pr' | 'draft' | 'merge' | 'closed' | 'refresh' | 'external' | 'files' | 'back' | 'loading', string>
+
+/** The state of a PR in words. */
+export const KINDS = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' } as const
 
 export function el(tag: string, className = '', ...children: (Node | string)[]): HTMLElement {
   const node = document.createElement(tag)
@@ -50,7 +54,7 @@ export function pill({ label, tone }: Pill, name: keyof typeof ICONS): HTMLEleme
 }
 
 export function ago(iso: string): string {
-  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  const format = new Intl.RelativeTimeFormat(languageNow(), { numeric: 'auto' })
   const minutes = Math.round((Date.parse(iso) - Date.now()) / 60000)
   if (minutes > -60) return format.format(Math.min(0, minutes), 'minute')
   const hours = Math.round(minutes / 60)
@@ -64,9 +68,9 @@ export const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String
 
 /** Needs a click or key press; Orca asks before a host the person has not allowed. */
 export async function openExternal(url: string): Promise<void> {
-  if (!orca.shell) throw new Error('this Orca cannot open links from here')
+  if (!orca.shell) throw new Error(tr('this Orca cannot open links from here'))
   const { reason } = await orca.shell.openExternal(url)
-  if (reason === 'consent-unavailable') throw new Error('Orca could not ask for confirmation')
+  if (reason === 'consent-unavailable') throw new Error(tr('Orca could not ask for confirmation'))
 }
 
 /** `data:` URLs by avatar URL. */

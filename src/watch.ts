@@ -1,5 +1,6 @@
 // Watches PRs: one timer for all of them, a few `gh` at a time. A failure never counts as a change nor loses what is saved.
 import type { OrcaWorkerApi } from 'orca/worker'
+import { plural, tr } from './i18n'
 import type { Pr, WatchState } from './protocol'
 import { checkArgs, readCheck, type Seen } from './news'
 import { isRepo } from './prs'
@@ -101,6 +102,7 @@ export function createWatcher(orca: OrcaWorkerApi, gh: (args: string[], signal: 
 
   async function check(w: Watch) {
     const busy = (w.busy = new AbortController())
+    orca.panels.post('watch.changed', state())
     try {
       const out = await gh(checkArgs(w.repo, w.number), AbortSignal.any([stopping, busy.signal]))
       if (stopping.aborted || busy.signal.aborted) return
@@ -153,19 +155,21 @@ export function createWatcher(orca: OrcaWorkerApi, gh: (args: string[], signal: 
 
   const state = (): WatchState => ({
     seconds: general,
-    watches: [...watches.values()].map(({ repo, number, seconds, checkedAt, error }) =>
-      ({ repo, number, seconds, checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null, error }))
+    watches: [...watches.values()].map((w) => ({
+      repo: w.repo, number: w.number, seconds: w.seconds, checkedAt: w.checkedAt ? new Date(w.checkedAt).toISOString() : null,
+      next: w.busy ? null : new Date(dueAt(w)).toISOString(), error: w.error
+    }))
   })
 
   function summary() {
     const all = [...watches.values()]
     const failing = all.filter((w) => w.pr?.checks.tone === 'danger').length
     const unread = all.filter((w) => w.error).length
-    const lines = all.map((w) => `#${w.number} ${w.error ? 'could not be checked' : w.pr ? `${w.pr.checks.label} · ${w.pr.merge.label}` : 'not checked yet'}`)
+    const lines = all.map((w) => `#${w.number} ${w.error ? tr('could not be checked') : w.pr ? `${w.pr.checks.label} · ${w.pr.merge.label}` : tr('not checked yet')}`)
     return {
-      text: [`${all.length} ${all.length === 1 ? 'PR' : 'PRs'}`, ...(failing ? [`${failing} failing`] : []), ...(unread ? [`${unread} unread`] : [])].join(' · '),
+      text: [plural(all.length, '1 PR', '{n} PRs'), ...(failing ? [tr('{n} failing', { n: failing })] : []), ...(unread ? [tr('{n} unread', { n: unread })] : [])].join(' · '),
       tone: failing ? 'danger' as const : unread ? 'warning' as const : 'neutral' as const,
-      tooltip: (all.length ? ['PR Watch', ...lines].join('\n') : 'PR Watch: no PR is being watched').slice(0, 256)
+      tooltip: (all.length ? ['PR Watch', ...lines].join('\n') : tr('PR Watch: no PR is being watched')).slice(0, 256)
     }
   }
 
@@ -176,6 +180,11 @@ export function createWatcher(orca: OrcaWorkerApi, gh: (args: string[], signal: 
   ready().catch((e) => orca.log(`watches not loaded: ${e}`))
 
   return {
+    /** Tells it all again, in the language of now. */
+    async redraw() {
+      await ready()
+      changed()
+    },
     async list() {
       await ready()
       return state()
@@ -197,10 +206,10 @@ export function createWatcher(orca: OrcaWorkerApi, gh: (args: string[], signal: 
       await save()
     },
     async setSeconds(repo: string, number: number, seconds: unknown) {
-      if (seconds !== null && !isSeconds(seconds)) throw refuse('invalid_params', `The interval goes from ${MIN_SECONDS} to ${MAX_SECONDS} seconds`)
+      if (seconds !== null && !isSeconds(seconds)) throw refuse('invalid_params', tr('The interval goes from {min} to {max} seconds', { min: MIN_SECONDS, max: MAX_SECONDS }))
       await ready()
       const w = watches.get(keyOf(repo, number))
-      if (!w) throw refuse('conflict', `#${number} is not being watched`)
+      if (!w) throw refuse('conflict', tr('#{number} is not being watched', { number }))
       w.seconds = seconds
       changed()
       await save()
