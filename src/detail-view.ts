@@ -1,7 +1,7 @@
 // One PR: header, actions, status strip, and the Conversation, Checks and Files tabs, laid out as Orca's own page.
 import { ACTIONS, openAction } from './actions-view'
 import { diffLines } from './diff'
-import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, reasonOf } from './dom'
+import { ago, avatar, button, el, icon, KINDS, loadAvatars, openExternal, pill, prUrl, reasonOf } from './dom'
 import { tr, type Text } from './i18n'
 import type { Action, Check, Comment, Entry, Pr, PrDetail, PrFile } from './protocol'
 import { safeHtml } from './safe-html'
@@ -102,7 +102,7 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
   const backButton = button(tr('Back to the list'), () => { session.abort(); back(pr) }, icon('back'))
   const where = el('span')
   const refresh = button(tr('Refresh'), () => void load())
-  const github = button(tr('Open in GitHub'), () => void open(prUrl()), icon('external'), tr('Open in GitHub'))
+  const github = button(tr('Open in GitHub'), () => void open(prUrl(pr)), icon('external'), tr('Open in GitHub'))
   for (const node of [backButton, refresh, github]) {
     node.className = 'external'
     node.title = node.getAttribute('aria-label')!
@@ -146,8 +146,6 @@ export function createDetail(back: (pr: Pr) => void): { node: HTMLElement; show(
   const node = el('section', 'detail', el('div', 'bar', backButton, where, el('span', 'grow'), watch, refresh, github),
     title, facts, el('div', 'actions', ...actions.map((action) => action.node)), tabList, strip, banner, ...TABS.map((name) => panels[name]))
   node.hidden = true
-
-  const prUrl = () => `https://github.com/${pr.repo}/pull/${pr.number}`
 
   async function open(url: string) {
     try {

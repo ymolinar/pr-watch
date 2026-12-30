@@ -100,7 +100,8 @@ branch in GitHub; that arrives a moment after the list.
 - **Search**: any text in [GitHub's syntax](https://docs.github.com/search-github/searching-on-github/searching-issues-and-pull-requests).
   The buttons above write in it. Add `sort:updated-desc`, for example, to change the order.
 
-Your choice is remembered. Click a row to open the page of the PR, or the icon at its end to open it in GitHub.
+Your choice is remembered. Click a row to open the page of the PR, or use the icons at its end to copy its URL or open it in GitHub.
+**Copy URL** is also in the menu beside Start/Stop.
 
 ### The page of a PR
 
